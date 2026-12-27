@@ -1,0 +1,48 @@
+# DRAFT aqua registry entry for jev-compact. Not submitted anywhere.
+#
+# Target location if ever contributed: aquaproj/aqua-registry at
+# pkgs/duketopceo/jev-compact/registry.yaml, alongside the pkg.yaml and
+# scaffold.yaml that repo's tooling generates. Validate with aqua's
+# registry tooling (aqua gr / scaffold) before proposing; field shapes
+# below follow the aqua registry-config reference but are UNVERIFIED
+# against a real aqua install, and no jev-compact release exists yet
+# for it to install from.
+#
+# Asset contract it assumes (see packaging/README.md):
+#   jev-compact-<version>-<linux|macos|windows>-<x86_64|arm64>.tar.gz/.zip
+#   executable jev-compact at archive root, SHA256SUMS in the release.
+# aqua template vars differ from our tokens, hence replacements:
+#   .OS is darwin/linux/windows  -> darwin becomes macos
+#   .Arch is amd64/arm64         -> amd64 becomes x86_64
+# yaml-language-server: $schema=https://raw.githubusercontent.com/aquaproj/aqua/main/json-schema/registry.json
+packages:
+  - type: github_release
+    repo_owner: duketopceo
+    repo_name: jev-compact
+    description: Context compaction with per-span keep, tombstone, or drop decisions and verbatim restore
+    asset: jev-compact-{{trimV .Version}}-{{.OS}}-{{.Arch}}.{{.Format}}
+    format: tar.gz
+    replacements:
+      darwin: macos
+      amd64: x86_64
+    overrides:
+      - goos: windows
+        format: zip
+    files:
+      # TODO: windows archive root holds jev-compact.cmd, not
+      # jev-compact; confirm how aqua names/wraps a .cmd entry point,
+      # or ship a real jev-compact.exe shim instead. Also confirm the
+      # wrapper's python3 requirement is acceptable to aqua users, or
+      # point files at jev-compact-core and document the shell as a
+      # separate install.
+      - name: jev-compact
+    # TODO: verify checksum block shape against current aqua docs and a
+    # real release. Intended: verify each archive against the
+    # SHA256SUMS asset published in the same GitHub release.
+    checksum:
+      type: github_release
+      asset: SHA256SUMS
+      algorithm: sha256
+    # TODO: supported_envs / version_constraint once the platform
+    # matrix is proven (Blood builds per OS/arch unverified), and
+    # version_filter if non-release tags ever appear in the repo.

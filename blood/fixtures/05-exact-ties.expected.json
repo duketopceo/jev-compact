@@ -1,0 +1,63 @@
+{
+ "kept_ids": [
+  "s0",
+  "s4",
+  "s5",
+  "s6",
+  "s7"
+ ],
+ "dropped_ids": [
+  "s1",
+  "s2",
+  "s3"
+ ],
+ "tombstones": [
+  {
+   "range": "s1-s3",
+   "receipt": "[[s1-s3 tombstoned · 3 span(s) · assistant_text · begins: tied span 1]]"
+  }
+ ],
+ "decisions": [
+  {
+   "id": "s0",
+   "decision": "keep"
+  },
+  {
+   "id": "s1",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s2",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s3",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s4",
+   "decision": "keep"
+  },
+  {
+   "id": "s5",
+   "decision": "keep"
+  },
+  {
+   "id": "s6",
+   "decision": "keep"
+  },
+  {
+   "id": "s7",
+   "decision": "keep"
+  }
+ ],
+ "tokens_before": 400,
+ "tokens_after": 268,
+ "stats": {
+  "spans": 8,
+  "kept": 5,
+  "tombstone_runs": 1,
+  "ratio": 0.67
+ },
+ "text": "CURRENT WORK:\nIntent: ties\n========================================\n[s0 · assistant_text]\ntied span 0\n\n[[s1-s3 tombstoned · 3 span(s) · assistant_text · begins: tied span 1]]\n\n[s4 · assistant_text]\ntied span 4\n\n[s5 · assistant_text]\ntied span 5\n\n[s6 · assistant_text]\ntied span 6\n\n[s7 · assistant_text]\ntied span 7"
+}

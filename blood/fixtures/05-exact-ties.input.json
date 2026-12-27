@@ -1,0 +1,70 @@
+{
+ "budget_tokens": 260,
+ "highlight_text": "CURRENT WORK:\nIntent: ties",
+ "spans": [
+  {
+   "id": "s0",
+   "kind": "assistant_text",
+   "text": "tied span 0",
+   "relevance": 0.5,
+   "load_bearing": 0.5,
+   "token_est": 50
+  },
+  {
+   "id": "s1",
+   "kind": "assistant_text",
+   "text": "tied span 1",
+   "relevance": 0.5,
+   "load_bearing": 0.5,
+   "token_est": 50
+  },
+  {
+   "id": "s2",
+   "kind": "assistant_text",
+   "text": "tied span 2",
+   "relevance": 0.5,
+   "load_bearing": 0.5,
+   "token_est": 50
+  },
+  {
+   "id": "s3",
+   "kind": "assistant_text",
+   "text": "tied span 3",
+   "relevance": 0.5,
+   "load_bearing": 0.5,
+   "token_est": 50
+  },
+  {
+   "id": "s4",
+   "kind": "assistant_text",
+   "text": "tied span 4",
+   "relevance": 0.5,
+   "load_bearing": 0.5,
+   "token_est": 50
+  },
+  {
+   "id": "s5",
+   "kind": "assistant_text",
+   "text": "tied span 5",
+   "relevance": 0.5,
+   "load_bearing": 0.5,
+   "token_est": 50
+  },
+  {
+   "id": "s6",
+   "kind": "assistant_text",
+   "text": "tied span 6",
+   "relevance": 0.5,
+   "load_bearing": 0.5,
+   "token_est": 50
+  },
+  {
+   "id": "s7",
+   "kind": "assistant_text",
+   "text": "tied span 7",
+   "relevance": 0.5,
+   "load_bearing": 0.5,
+   "token_est": 50
+  }
+ ]
+}

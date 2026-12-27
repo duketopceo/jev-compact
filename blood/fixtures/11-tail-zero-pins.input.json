@@ -1,0 +1,39 @@
+{
+ "budget_tokens": 100,
+ "tail_keep": 0,
+ "highlight_text": "CURRENT WORK:\nIntent: pins",
+ "spans": [
+  {
+   "id": "s0",
+   "kind": "user_turn",
+   "text": "Pinned constraint A, load bearing.",
+   "relevance": 0.0,
+   "load_bearing": 0.8,
+   "token_est": 90
+  },
+  {
+   "id": "s1",
+   "kind": "assistant_text",
+   "text": "Ordinary span that would fit alone.",
+   "relevance": 0.9,
+   "load_bearing": 0.0,
+   "token_est": 50
+  },
+  {
+   "id": "s2",
+   "kind": "user_turn",
+   "text": "Pinned constraint B, also load bearing.",
+   "relevance": 0.0,
+   "load_bearing": 1.0,
+   "token_est": 90
+  },
+  {
+   "id": "s3",
+   "kind": "assistant_text",
+   "text": "Another ordinary span.",
+   "relevance": 0.8,
+   "load_bearing": 0.0,
+   "token_est": 50
+  }
+ ]
+}

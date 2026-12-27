@@ -1,0 +1,63 @@
+{
+ "kept_ids": [
+  "s0",
+  "s3",
+  "s4",
+  "s5",
+  "s6",
+  "s7"
+ ],
+ "dropped_ids": [
+  "s1",
+  "s2"
+ ],
+ "tombstones": [
+  {
+   "range": "s1-s2",
+   "receipt": "[[s1-s2 tombstoned · 2 span(s) · assistant_text,tool · begins: emoji family 👨‍👩‍👧 and flag 🇺🇸 done]]"
+  }
+ ],
+ "decisions": [
+  {
+   "id": "s0",
+   "decision": "keep"
+  },
+  {
+   "id": "s1",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s2",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s3",
+   "decision": "keep"
+  },
+  {
+   "id": "s4",
+   "decision": "keep"
+  },
+  {
+   "id": "s5",
+   "decision": "keep"
+  },
+  {
+   "id": "s6",
+   "decision": "keep"
+  },
+  {
+   "id": "s7",
+   "decision": "keep"
+  }
+ ],
+ "tokens_before": 180,
+ "tokens_after": 39,
+ "stats": {
+  "spans": 8,
+  "kept": 6,
+  "tombstone_runs": 1,
+  "ratio": 0.217
+ },
+ "text": "CURRENT WORK:\nIntent: café 日本語\n========================================\n[s0 · user_turn]\ncafé ☕ naïve façade — 日本語テスト\n\n[[s1-s2 tombstoned · 2 span(s) · assistant_text,tool · begins: emoji family 👨‍👩‍👧 and flag 🇺🇸 done]]\n\n[s3 · assistant_text]\nשלום עולם rtl text here\n\n[s4 · user_turn]\nkeep going ééé\n\n[s5 · assistant_text]\nfinal 日本\n\n[s6 · assistant_text]\ntail span\n\n[s7 · user_turn]\nlast"
+}

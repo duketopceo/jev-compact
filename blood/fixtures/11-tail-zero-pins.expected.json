@@ -1,0 +1,43 @@
+{
+ "kept_ids": [
+  "s0",
+  "s1",
+  "s2"
+ ],
+ "dropped_ids": [
+  "s3"
+ ],
+ "tombstones": [
+  {
+   "range": "s3",
+   "receipt": "[[s3 tombstoned · 1 span(s) · assistant_text · begins: Another ordinary span.]]"
+  }
+ ],
+ "decisions": [
+  {
+   "id": "s0",
+   "decision": "keep"
+  },
+  {
+   "id": "s1",
+   "decision": "keep"
+  },
+  {
+   "id": "s2",
+   "decision": "keep"
+  },
+  {
+   "id": "s3",
+   "decision": "tombstone"
+  }
+ ],
+ "tokens_before": 280,
+ "tokens_after": 248,
+ "stats": {
+  "spans": 4,
+  "kept": 3,
+  "tombstone_runs": 1,
+  "ratio": 0.886
+ },
+ "text": "CURRENT WORK:\nIntent: pins\n========================================\n[s0 · user_turn]\nPinned constraint A, load bearing.\n\n[s1 · assistant_text]\nOrdinary span that would fit alone.\n\n[s2 · user_turn]\nPinned constraint B, also load bearing.\n\n[[s3 tombstoned · 1 span(s) · assistant_text · begins: Another ordinary span.]]"
+}

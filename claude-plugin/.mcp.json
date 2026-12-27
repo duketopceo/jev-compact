@@ -1,0 +1,1 @@
+{"mcpServers":{"keep-receipts-restore":{"args":["${CLAUDE_PLUGIN_ROOT}/mcp/restore_server.py","--state-dir","${CLAUDE_PLUGIN_DATA}"],"command":"python3","env":{"KEEP_RECEIPTS_STATE_DIR (fallback JEV_COMPACT_STATE_DIR)":"${CLAUDE_PLUGIN_DATA}"}}}}

@@ -12,8 +12,14 @@ build/
 *.egg-info/
 .pytest_cache/
 .jev-compact/
+.keep-receipts/
 .venv/
 venv/
 
 # codebase-memory-mcp local index cache
 .codebase-memory/
+
+# Blood toolchain + built core binary (build from blood/compact_core)
+.blood/
+compact-core
+blood/compact-core

@@ -1,0 +1,64 @@
+{
+ "budget_tokens": 90,
+ "highlight_text": "CURRENT WORK:\nIntent: café 日本語",
+ "spans": [
+  {
+   "id": "s0",
+   "kind": "user_turn",
+   "text": "café ☕ naïve façade — 日本語テスト",
+   "relevance": 0.9,
+   "load_bearing": 0.2
+  },
+  {
+   "id": "s1",
+   "kind": "assistant_text",
+   "text": "emoji family 👨‍👩‍👧 and flag 🇺🇸 done",
+   "relevance": 0.2,
+   "load_bearing": 0.1,
+   "token_est": 80
+  },
+  {
+   "id": "s2",
+   "kind": "tool",
+   "text": "quote \" backslash \\ tab\t newline-in-text",
+   "relevance": 0.3,
+   "load_bearing": 0.1,
+   "token_est": 80
+  },
+  {
+   "id": "s3",
+   "kind": "assistant_text",
+   "text": "שלום עולם rtl text here",
+   "relevance": 0.85,
+   "load_bearing": 0.9
+  },
+  {
+   "id": "s4",
+   "kind": "user_turn",
+   "text": "keep going ééé",
+   "relevance": 0.9,
+   "load_bearing": 0.1
+  },
+  {
+   "id": "s5",
+   "kind": "assistant_text",
+   "text": "final 日本",
+   "relevance": 0.9,
+   "load_bearing": 0.1
+  },
+  {
+   "id": "s6",
+   "kind": "assistant_text",
+   "text": "tail span",
+   "relevance": 0.9,
+   "load_bearing": 0.1
+  },
+  {
+   "id": "s7",
+   "kind": "user_turn",
+   "text": "last",
+   "relevance": 0.9,
+   "load_bearing": 0.1
+  }
+ ]
+}
