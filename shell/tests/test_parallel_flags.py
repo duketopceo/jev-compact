@@ -19,7 +19,8 @@ from shell.scorer import (
 from shell.spans import Span
 
 HIGHLIGHT = "CURRENT WORK:\nIntent: fix parser tokeniser in src/parse.py"
-CORE = os.path.join(os.path.dirname(__file__), "..", "..", "blood", "compact-core")
+CORE = os.environ.get("KEEP_RECEIPTS_CORE") or os.path.join(
+    os.path.dirname(__file__), "..", "..", "blood", "compact-core")
 
 
 def span(i, kind="assistant_text", text=None):
@@ -181,6 +182,8 @@ class TestFlags(unittest.TestCase):
         self.assertEqual([f["type"] for f in flags],
                          ["superseded_both_kept_unmarked"])
 
+    @unittest.skipUnless(os.path.exists(CORE),
+                         "compact-core binary absent (build blood core)")
     def test_pipeline_emits_flags(self):
         from shell.pipeline import generate_synthetic
         report = run_pipeline(generate_synthetic(20_000), budget_ratio=0.1,

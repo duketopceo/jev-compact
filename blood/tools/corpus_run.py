@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from shell.pipeline import run_pipeline_spans  # noqa: E402
 from shell.redaction import gate_span  # noqa: E402
-from shell.spans import Span, est_tokens  # noqa: E402
+from shell.spans import Span  # noqa: E402
 
 BUDGETS = (0.50, 0.25, 0.10)
 

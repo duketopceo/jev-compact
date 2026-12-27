@@ -55,7 +55,14 @@ class BM25Test(unittest.TestCase):
             self.assertIsNotNone(s.load_bearing)
 
 
+CORE = os.environ.get("KEEP_RECEIPTS_CORE") or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__)))), "blood", "compact-core")
+
+
 class ArmsTest(unittest.TestCase):
+    @unittest.skipUnless(os.path.exists(CORE),
+                         "compact-core binary absent (build blood core)")
     def test_jev_beats_truncation_small(self):
         inst = make_instance(99, n_spans=200, needles_per_class=3)
         jev = jev_arm(inst.spans, inst.highlight, 0.25, narrow_share=0.15)

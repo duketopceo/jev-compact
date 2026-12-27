@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from arms import (extractive_arm, jev_arm, oracle_arm, sliding_window_arm,  # noqa: E402
                   truncation_arm)
-from corpus import CLASSES, make_instance  # noqa: E402
+from corpus import make_instance  # noqa: E402
 from mcp_restore.store import TombstoneStore  # noqa: E402
 
 BUDGETS = [0.50, 0.25, 0.10, 0.05]

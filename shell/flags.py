@@ -48,7 +48,6 @@ def compute_flags(spans: list[Span], decisions: list[dict], *,
                   heuristic_scores: dict | None = None,
                   store_map: dict | None = None,
                   scorer_flags: list[dict] | None = None) -> list[dict]:
-    by_id = {s.id: s for s in spans}
     decision = {d["id"]: d["decision"] for d in decisions}
     flags: list[dict] = list(scorer_flags or [])
 

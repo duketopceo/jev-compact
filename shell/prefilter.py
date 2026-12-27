@@ -86,7 +86,6 @@ def collapse_log_lines(text: str) -> tuple[str, int]:
 def prefilter(spans: list[Span], tail_keep: int = TAIL_KEEP) -> PrefilterResult:
     bands: dict[str, str] = {}
     reasons: dict[str, str] = {}
-    n = len(spans)
     tail_ids = {s.id for s in spans[-tail_keep:]} if tail_keep else set()
 
     # Log collapse first: it changes text, hash and token estimate.

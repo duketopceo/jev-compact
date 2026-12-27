@@ -67,10 +67,9 @@ cp .env.example .env
 keep-receipts compact --transcript session.jsonl --budget 8000
 # legacy name still works: jev-compact compact ...
 
-python -m pytest tests/
-python3 -m unittest discover -s shell/tests
-python3 -m unittest discover -s mcp_restore/tests
-python3 -m unittest discover -s eval/tests
+# one command, every suite (upstream, shell, MCP restore, eval);
+# Blood-binary tests skip cleanly until the core is built
+python -m pytest -q
 ```
 
 Config: `~/.config/keep-receipts/config.json` (legacy

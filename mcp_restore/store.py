@@ -71,6 +71,15 @@ class TombstoneStore:
         self.db.execute(
             "CREATE INDEX IF NOT EXISTS idx_t_project ON tombstones(project, created_at)"
         )
+        try:
+            self.db.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_t_content "
+                "ON tombstones(project, content_hash)"
+            )
+        except sqlite3.IntegrityError:
+            # Pre-upsert store with duplicate content rows: keep working,
+            # upsert checks still dedupe new writes.
+            pass
         self.db.commit()
 
     def close(self):
@@ -134,17 +143,30 @@ class TombstoneStore:
         65s for 1,467 tombstones on real data; batch is sub-second."""
         if not self.allow_write:
             raise StoreError("write tools disabled (start with --allow-write)")
-        rows, batch_ids = [], set()
+        rows, batch_ids, receipts = [], set(), []
+        seen = {}
         for item in items:
             row = self._build_row(**item, batch_ids=batch_ids)
+            # Content-hash upsert: re-storing identical verbatim in the
+            # same project returns the existing receipt, no duplicate row,
+            # stable id across re-compactions.
+            existing = seen.get(row["content_hash"]) or self.db.execute(
+                "SELECT * FROM tombstones WHERE project=? AND content_hash=?",
+                (self.project, row["content_hash"])).fetchone()
+            if existing is not None:
+                receipts.append(self._receipt(existing))
+                batch_ids.add(existing["id"])
+                continue
+            seen[row["content_hash"]] = row
             batch_ids.add(row["id"])
             rows.append(row)
+            receipts.append(self._receipt(row))
         with self.db:
             self.db.executemany(
                 "INSERT INTO tombstones VALUES (:id,:project,:session_id,"
                 ":kind,:summary,:verbatim,:token_count,:content_hash,"
                 ":sensitivity,:created_at,:superseded_by)", rows)
-        return [self._receipt(r) for r in rows]
+        return receipts
 
     def store(self, *, verbatim, summary, kind="span", session_id="default",
               project=None, sensitivity="internal", superseded_by=None):

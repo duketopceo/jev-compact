@@ -12,13 +12,12 @@ suffix); parent identity lives in meta.
 """
 from __future__ import annotations
 
-import copy
 import re
 
 try:
-    from .spans import Span, est_tokens
+    from .spans import Span
 except ImportError:  # pragma: no cover
-    from spans import Span, est_tokens
+    from spans import Span
 
 MAX_SUBSPAN_TOKENS = 512
 _CHARS_PER_TOKEN = 4

@@ -17,12 +17,12 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from arms import jev_arm, run_core, to_spans  # noqa: E402
+from arms import jev_arm, to_spans  # noqa: E402
 from corpus import HIGHLIGHT  # noqa: E402
 from shell.cache import ScoreCache  # noqa: E402
 from shell.pipeline import generate_synthetic, run_pipeline  # noqa: E402
 from shell.prefilter import prefilter  # noqa: E402
-from shell.redaction import gate_span, redact  # noqa: E402
+from shell.redaction import gate_span  # noqa: E402
 from shell.scorer import FallbackScorer, HeuristicScorer, Scorer, ScorerUnavailable  # noqa: E402
 from shell.spans import Span  # noqa: E402
 from mcp_restore.store import TombstoneStore  # noqa: E402

@@ -191,7 +191,6 @@ class FakeConnection:
         self.requests.append((method, path))
 
     def getresponse(self):
-        outer = self
 
         class Resp:
             status = 200

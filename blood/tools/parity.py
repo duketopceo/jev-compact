@@ -7,7 +7,6 @@ stats (ratio tolerance 0.001), full text."""
 import json
 import pathlib
 import subprocess
-import sys
 
 ROOT = pathlib.Path(__file__).parent.parent
 FIX = ROOT / "fixtures"
