@@ -17,7 +17,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from arms import jev_arm, to_spans  # noqa: E402
+from arms import CORE, jev_arm, to_spans  # noqa: E402
 from corpus import HIGHLIGHT  # noqa: E402
 from shell.cache import ScoreCache  # noqa: E402
 from shell.pipeline import generate_synthetic, run_pipeline  # noqa: E402
@@ -36,7 +36,9 @@ def record(name, passed, detail):
 
 
 def rss_mb():
-    return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+    maxrss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    divisor = 1024 * 1024 if sys.platform == "darwin" else 1024
+    return round(maxrss / divisor, 1)
 
 
 def scale():
@@ -120,9 +122,12 @@ def pathological():
                   "tombstoned": len(result["tombstoned_ids"])}
         if "needle" in name:
             detail["needle_in_text"] = "zzneedle42" in result["text"]
+            needle_spans = [s for s in result["spans"]
+                            if "zzneedle42" in s.text]
             detail["needle_recoverable"] = (
                 detail["needle_in_text"]
-                or "s0" in result["tombstoned_ids"])
+                or any(s.id in result["tombstoned_ids"]
+                       for s in needle_spans))
         record(f"pathological_{name}",
                dt < 30 and detail.get("needle_recoverable", True), detail)
 
@@ -152,9 +157,7 @@ def unicode_cases():
     # Invalid UTF-8: Python layer must reject/replace explicitly, core
     # must fail clean (nonzero, no partial stdout), never silent-drop.
     bad = b'{"budget_tokens":100,"spans":[{"id":"s0","kind":"tool","text":"\xff\xfe bad","relevance":0.5,"load_bearing":0.5}]}'
-    core = os.path.join(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))), "compact-core")
-    proc = subprocess.run([core], input=bad, capture_output=True, timeout=30)
+    proc = subprocess.run([CORE], input=bad, capture_output=True, timeout=30)
     record("invalid_utf8_core_fails_clean",
            proc.returncode != 0 and proc.stdout == b"",
            {"returncode": proc.returncode,

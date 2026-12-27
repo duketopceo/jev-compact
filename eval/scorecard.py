@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -48,7 +49,8 @@ def main() -> int:
             "measured": f"warm {scale1m['warm_sec_per_1m']}s/1M at "
                         f"{scale1m['tokens_before']} tokens, cold "
                         f"{scale1m['cold_sec_per_1m']}s/1M, peak RSS "
-                        f"{scale1m['peak_rss_mb']}MB, Linux x86_64",
+                        f"{scale1m['peak_rss_mb']}MB, "
+                        f"{platform.system()} {platform.machine()}",
             "note": "Single-run warm, not p95 over repeats; model-call "
                     "latency for ~12% borderline band not included. "
                     "p95 + live model pending.",

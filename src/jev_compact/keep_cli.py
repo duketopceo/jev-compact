@@ -211,7 +211,7 @@ def _restore(args: argparse.Namespace) -> int:
         store.close()
     if args.json:
         print(json.dumps(result, indent=2))
-        return 0
+        return 0 if result["items"] else 1
     for item in result["items"]:
         print(item["framed_text"])
     if result["not_found"]:
@@ -310,6 +310,8 @@ def _parser() -> argparse.ArgumentParser:
     se.add_argument("--snippet-chars", type=int, default=200)
     se.add_argument("--json", action="store_true")
     se.set_defaults(func=_search)
+
+    sub.add_parser("mcp", help="serve tombstone restore over MCP (mcp serve --store PATH)")
     return ap
 
 

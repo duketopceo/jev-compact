@@ -59,7 +59,7 @@ def compact(transcript, store, tmp_path, *extra):
 def test_help_lists_supported_subcommands():
     r = run_cli("--help", cwd=REPO)
     assert r.returncode == 0
-    for sub in ("compact", "restore", "list", "search"):
+    for sub in ("compact", "restore", "list", "search", "mcp"):
         assert sub in r.stdout
 
 
@@ -85,6 +85,11 @@ def test_compact_list_and_restore_by_receipt_id(tmp_path, transcript, store):
     missing = run_cli("restore", "tsb_missing", "--store", str(store), cwd=tmp_path)
     assert missing.returncode == 1
     assert "not found" in missing.stderr
+
+    missing_json = run_cli("restore", "tsb_missing", "--store", str(store),
+                           "--json", cwd=tmp_path)
+    assert missing_json.returncode == 1
+    assert json.loads(missing_json.stdout)["not_found"] == ["tsb_missing"]
 
 
 def test_search_finds_restorable_receipt(tmp_path, transcript, store):
