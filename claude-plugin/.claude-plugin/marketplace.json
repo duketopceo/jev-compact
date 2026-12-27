@@ -1,0 +1,27 @@
+{
+  "metadata": {
+    "description": "Keep Receipts plugins. Staged draft; add the directory containing .claude-plugin/ as a local marketplace."
+  },
+  "name": "keep-receipts",
+  "owner": {
+    "name": "Luke Kimball"
+  },
+  "plugins": [
+    {
+      "author": {
+        "name": "Luke Kimball"
+      },
+      "description": "Capture-plus-reinject compaction aid with tombstone restore. Requires the keep-receipts CLI. Augments built-in compaction; true replacement needs the mods path, see MOD-NOTES.md.",
+      "keywords": [
+        "compaction",
+        "context",
+        "tombstone",
+        "restore",
+        "mcp"
+      ],
+      "name": "keep-receipts",
+      "source": "./",
+      "version": "0.1.0"
+    }
+  ]
+}

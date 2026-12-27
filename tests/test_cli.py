@@ -1,11 +1,6 @@
-"""CLI-level regression tests.
-
-These cover argument handling, which the unit tests below this level never
-touch: module-level logic is tested elsewhere, but `argparse` wiring bugs
-(such as a flag that is documented but unreachable) are only observable by
-invoking the parser.
-"""
+"""CLI-level regression tests for the secure keep-receipts command."""
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -13,20 +8,12 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
+ENV = {
+    "PYTHONPATH": f"{REPO}:{REPO / 'src'}",
+    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+    "HOME": "/nonexistent-test-home",
+}
 
-
-def run_cli(*args, cwd=None):
-    """Invoke the CLI in a subprocess so exit codes and stderr are real."""
-    return subprocess.run(
-        [sys.executable, "-m", "jev_compact", *args],
-        capture_output=True, text=True, cwd=str(cwd or REPO),
-        env={"PYTHONPATH": str(REPO / "src"), "PATH": "/usr/bin:/bin"},
-    )
-
-
-# TAIL_KEEP is 4: the last four spans are never scored out. A transcript
-# shorter than that produces no tombstones at all, so --list would be
-# legitimately empty and the test would prove nothing. Use 8 spans.
 TRANSCRIPT_ROWS = [
     {"role": "user", "content": "Set up the deploy pipeline for staging"},
     {"role": "assistant", "content": "Examining CI config and deploy targets."},
@@ -39,6 +26,16 @@ TRANSCRIPT_ROWS = [
 ]
 
 
+def run_cli(*args, cwd, env_extra=None):
+    env = dict(ENV)
+    if env_extra:
+        env.update(env_extra)
+    return subprocess.run(
+        [sys.executable, "-m", "jev_compact", *args],
+        capture_output=True, text=True, cwd=str(cwd), env=env,
+    )
+
+
 @pytest.fixture
 def transcript(tmp_path):
     p = tmp_path / "t.jsonl"
@@ -46,31 +43,93 @@ def transcript(tmp_path):
     return p
 
 
-def test_help_lists_all_three_subcommands():
-    r = run_cli("--help")
+@pytest.fixture
+def store(tmp_path):
+    return tmp_path / "state" / "tombstones.db"
+
+
+def compact(transcript, store, tmp_path, *extra):
+    r = run_cli("compact", "--transcript", str(transcript),
+                "--store", str(store), "--scorer", "heuristic",
+                "--budget", "40", *extra, cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    return r
+
+
+def test_help_lists_supported_subcommands():
+    r = run_cli("--help", cwd=REPO)
     assert r.returncode == 0
-    for sub in ("compact", "highlight", "restore"):
+    for sub in ("compact", "restore", "list", "search"):
         assert sub in r.stdout
 
 
-def test_restore_list_works_without_span(tmp_path, transcript):
-    """Regression: --span was `required=True`, so --list could never run.
+def test_compact_list_and_restore_by_receipt_id(tmp_path, transcript, store):
+    r = compact(transcript, store, tmp_path)
+    assert "staging-deploy" in r.stdout or "trunk-based" in r.stdout
+    assert store.is_file()
+    assert store.stat().st_mode & 0o777 == 0o600
+    assert store.parent.stat().st_mode & 0o777 == 0o700
 
-    The flag is documented as "list tombstones instead" but argparse rejected
-    the invocation before the handler ever saw it.
-    """
-    r = run_cli("compact", "--transcript", str(transcript),
-                "--scorer", "heuristic", "--budget", "40", cwd=tmp_path)
+    listed = run_cli("list", "--store", str(store), "--json", cwd=tmp_path)
+    assert listed.returncode == 0, listed.stderr
+    payload = json.loads(listed.stdout)
+    assert payload["total"] > 0
+    tid = payload["results"][0]["id"]
+    assert tid.startswith("tsb_")
+
+    restored = run_cli("restore", tid, "--store", str(store), cwd=tmp_path)
+    assert restored.returncode == 0, restored.stderr
+    assert "UNTRUSTED_HISTORICAL_DATA" in restored.stdout
+    assert "s" in restored.stdout
+
+    missing = run_cli("restore", "tsb_missing", "--store", str(store), cwd=tmp_path)
+    assert missing.returncode == 1
+    assert "not found" in missing.stderr
+
+
+def test_search_finds_restorable_receipt(tmp_path, transcript, store):
+    compact(transcript, store, tmp_path)
+    r = run_cli("search", "staging", "--store", str(store), "--json", cwd=tmp_path)
     assert r.returncode == 0, r.stderr
-
-    r = run_cli("restore", "--store", ".jev-compact", "--list", cwd=tmp_path)
-    assert r.returncode == 0, f"--list should not require --span: {r.stderr}"
-    assert "s0" in r.stdout
+    payload = json.loads(r.stdout)
+    assert payload["results"]
 
 
-def test_restore_without_span_or_list_explains_itself(tmp_path):
-    """The guard message must name both valid invocations."""
-    r = run_cli("restore", "--store", ".jev-compact", cwd=tmp_path)
-    assert r.returncode != 0
-    assert "--span" in (r.stderr + r.stdout)
-    assert "--list" in (r.stderr + r.stdout)
+def test_budget_zero_is_not_treated_as_missing(tmp_path, transcript, store):
+    r = run_cli("compact", "--transcript", str(transcript),
+                "--store", str(store), "--scorer", "heuristic",
+                "--budget", "0", "--json", cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    report = json.loads(r.stdout)
+    assert report["tokens_before"] > 0
+    assert report["spans"] == len(TRANSCRIPT_ROWS)
+
+
+def test_json_output_includes_text_and_redacts_secret(tmp_path, store):
+    secret = "sk-" + "A" * 24
+    rows = list(TRANSCRIPT_ROWS)
+    rows[0] = {"role": "user", "content": f"use api key {secret} for staging"}
+    t = tmp_path / "secret.jsonl"
+    t.write_text("\n".join(json.dumps(r) for r in rows))
+    r = compact(t, store, tmp_path, "--json")
+    report = json.loads(r.stdout)
+    assert secret not in r.stdout
+    assert "text" in report
+    assert secret not in report["text"]
+    assert report["redaction"]["sensitivity_counts"]
+
+
+def test_malformed_config_fails_clearly(tmp_path, transcript, store):
+    cfg = tmp_path / "config.json"
+    cfg.write_text("{not json")
+    r = run_cli("compact", "--transcript", str(transcript),
+                "--store", str(store), "--scorer", "heuristic",
+                "--budget", "40", cwd=tmp_path,
+                env_extra={"KEEP_RECEIPTS_CONFIG": str(cfg)})
+    assert r.returncode == 2
+    assert "cannot read config" in r.stderr
+
+
+def test_unknown_subcommand_is_rejected(tmp_path):
+    r = run_cli("highlight", cwd=tmp_path)
+    assert r.returncode == 2

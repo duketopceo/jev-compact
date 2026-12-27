@@ -26,6 +26,7 @@ BUDGET = os.environ.get("JEV_BUDGET_TOKENS", "8000")
 # Dev-checkout fallback: when jev_compact isn't installed, run it from
 # the repo src/ (this file lives at adapters/claude-code/hooks/precompact.py).
 _REPO_SRC = Path(__file__).resolve().parents[3] / "src"
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _env() -> dict[str, str]:
@@ -35,12 +36,14 @@ def _env() -> dict[str, str]:
         env["PYTHONPATH"] = os.pathsep.join(
             str(Path(p).resolve()) for p in pypath.split(os.pathsep) if p
         )
+        if _REPO_ROOT.is_dir() and str(_REPO_ROOT) not in env["PYTHONPATH"].split(os.pathsep):
+            env["PYTHONPATH"] = str(_REPO_ROOT) + os.pathsep + env["PYTHONPATH"]
     else:
         try:
             import jev_compact  # noqa: F401
         except ImportError:
-            if _REPO_SRC.is_dir():
-                env["PYTHONPATH"] = str(_REPO_SRC)
+            if _REPO_ROOT.is_dir():
+                env["PYTHONPATH"] = str(_REPO_ROOT)
     return env
 
 
@@ -53,13 +56,14 @@ def main() -> int:
     cwd = event.get("cwd") or os.getcwd()
     store_dir = Path(cwd) / STORE_DIR
     out_file = store_dir / "out.md"
+    store_db = store_dir / "tombstones.db"
 
     if transcript and Path(transcript).is_file():
         store_dir.mkdir(parents=True, exist_ok=True)
         try:
             subprocess.run(
                 [
-                    "/usr/bin/python3",
+                    sys.executable,
                     "-m",
                     "jev_compact",
                     "compact",
@@ -70,7 +74,7 @@ def main() -> int:
                     "--scorer",
                     "auto",
                     "--store",
-                    str(store_dir),
+                    str(store_db),
                     "--out",
                     str(out_file),
                     "--json",

@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "jev-compact"
+name = "keep-receipts"
 version = "0.1.0"
-description = "Moving-highlight context compaction for agent harnesses — score, retain verbatim, tombstone, restore"
+description = "Compaction that keeps the receipts — moving-highlight context compaction for agent harnesses: score, retain verbatim, tombstone, restore"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
@@ -13,15 +13,20 @@ authors = [{ name = "Luke Kimball" }]
 keywords = ["context-compaction", "llm", "agents", "claude-code", "mcp"]
 
 [project.scripts]
-jev-compact = "jev_compact.cli:main"
+keep-receipts = "jev_compact.keep_cli:main"
+# Legacy name, kept working after the Keep Receipts rename; both run the
+# secure shell pipeline, never the retired legacy CLI.
+jev-compact = "jev_compact.keep_cli:main"
 
 [project.optional-dependencies]
 # CI installs `pytest` directly today. Declaring it here lets a fresh clone
 # reproduce the suite with `pip install -e ".[dev]"` instead of guessing.
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.6"]
 
 [tool.setuptools.packages.find]
-where = ["src"]
+where = ["src", "."]
+include = ["jev_compact*", "shell*", "mcp_restore*"]
+exclude = ["*.tests", "*.tests.*", "shell.tests*", "mcp_restore.tests*"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "shell/tests", "mcp_restore/tests", "eval/tests"]

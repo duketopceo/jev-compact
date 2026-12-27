@@ -1,0 +1,118 @@
+{
+ "budget_tokens": 320,
+ "highlight_text": "CURRENT WORK:\nIntent: ship fix",
+ "spans": [
+  {
+   "id": "s0",
+   "kind": "tool",
+   "text": "span 0 filler text about topic 0 span 0 filler text about topic 0 span 0 filler text about topic 0 ",
+   "relevance": 0.1,
+   "load_bearing": 0.1,
+   "token_est": 40
+  },
+  {
+   "id": "s1",
+   "kind": "assistant_text",
+   "text": "span 1 filler text about topic 1 span 1 filler text about topic 1 span 1 filler text about topic 1 ",
+   "relevance": 0.15,
+   "load_bearing": 0.1,
+   "token_est": 40
+  },
+  {
+   "id": "s2",
+   "kind": "user_turn",
+   "text": "Constraint: never use the staging database, decided earlier.",
+   "relevance": 0.05,
+   "load_bearing": 0.95,
+   "token_est": 40
+  },
+  {
+   "id": "s3",
+   "kind": "tool",
+   "text": "span 3 filler text about topic 3 span 3 filler text about topic 3 span 3 filler text about topic 3 ",
+   "relevance": 0.25,
+   "load_bearing": 0.1,
+   "token_est": 40
+  },
+  {
+   "id": "s4",
+   "kind": "assistant_text",
+   "text": "span 4 filler text about topic 0 span 4 filler text about topic 0 span 4 filler text about topic 0 ",
+   "relevance": 0.3,
+   "load_bearing": 0.1,
+   "token_est": 40
+  },
+  {
+   "id": "s5",
+   "kind": "assistant_text",
+   "text": "span 5 filler text about topic 1 span 5 filler text about topic 1 span 5 filler text about topic 1 ",
+   "relevance": 0.35,
+   "load_bearing": 0.1,
+   "token_est": 40
+  },
+  {
+   "id": "s6",
+   "kind": "tool",
+   "text": "span 6 filler text about topic 2 span 6 filler text about topic 2 span 6 filler text about topic 2 ",
+   "relevance": 0.4,
+   "load_bearing": 0.1,
+   "token_est": 40
+  },
+  {
+   "id": "s7",
+   "kind": "assistant_text",
+   "text": "span 7 filler text about topic 3 span 7 filler text about topic 3 span 7 filler text about topic 3 ",
+   "relevance": 0.1,
+   "load_bearing": 0.1,
+   "token_est": 40
+  },
+  {
+   "id": "s8",
+   "kind": "assistant_text",
+   "text": "span 8 filler text about topic 0 span 8 filler text about topic 0 span 8 filler text about topic 0 ",
+   "relevance": 0.15,
+   "load_bearing": 0.1,
+   "token_est": 40
+  },
+  {
+   "id": "s9",
+   "kind": "assistant_text",
+   "text": "The fix: pin the version in config/app.toml line 12.",
+   "relevance": 0.9,
+   "load_bearing": 0.85,
+   "token_est": 40
+  },
+  {
+   "id": "s10",
+   "kind": "assistant_text",
+   "text": "span 10 filler text about topic 2 span 10 filler text about topic 2 span 10 filler text about topic 2 ",
+   "relevance": 0.25,
+   "load_bearing": 0.1,
+   "token_est": 40
+  },
+  {
+   "id": "s11",
+   "kind": "assistant_text",
+   "text": "span 11 filler text about topic 3 span 11 filler text about topic 3 span 11 filler text about topic 3 ",
+   "relevance": 0.3,
+   "load_bearing": 0.1,
+   "token_est": 40
+  },
+  {
+   "id": "s12",
+   "kind": "tool",
+   "text": "span 12 filler text about topic 0 span 12 filler text about topic 0 span 12 filler text about topic 0 ",
+   "relevance": 0.35,
+   "load_bearing": 0.1,
+   "token_est": 40
+  },
+  {
+   "id": "s13",
+   "kind": "assistant_text",
+   "text": "span 13 filler text about topic 1 span 13 filler text about topic 1 span 13 filler text about topic 1 ",
+   "relevance": 0.4,
+   "load_bearing": 0.1,
+   "token_est": 40
+  }
+ ]
+}

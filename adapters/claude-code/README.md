@@ -10,13 +10,14 @@ retention filter, using the proven block-free path:
 3. `SessionStart` hook (`hooks/sessionstart.py`, `source=compact`) injects
    `out.md` as `additionalContext` → the session resumes on retained
    spans + tombstone receipts.
-4. `context-restore` MCP server lets the model rehydrate any tombstoned
-   span by range.
+4. `context-restore` MCP server (`keep-receipts mcp serve --store
+   .jev-compact/tombstones.db`) lets the model rehydrate any tombstoned
+   span by id or search receipt.
 
 ## Install
 
 ```bash
-pip install -e /path/to/jev-compact   # makes `python3 -m jev_compact` resolvable
+pip install -e /path/to/jev-compact   # installs `keep-receipts` and `python3 -m jev_compact`
 
 # 1) Merge hooks + MCP server into ~/.claude/settings.json
 #    (edit the /path/to placeholders in settings.snippet.json first)
@@ -32,5 +33,5 @@ placeholder, and the next turn should open with the retained spans block.
   leave context unshrunk); replacement happens via placeholder + inject.
 - `JEV_STORE_DIR` defaults to `.jev-compact` under the project cwd;
   `JEV_BUDGET_TOKENS` defaults to 8000.
-- Scorer env: `TYPESAFE_API_KEY` (native) or `OPENROUTER_API_KEY`
-  (fallback); unset → heuristic scorer, still fully functional.
+- Scorer env: `OPENROUTER_API_KEY` for Decisions scoring; unset →
+  offline heuristic scorer, still fully functional. Never put keys in hooks.

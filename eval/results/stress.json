@@ -1,0 +1,275 @@
+{
+ "scale": [
+  {
+   "target_tokens": 10000,
+   "tokens_before": 10352,
+   "spans": 58,
+   "cold_s": 0.014,
+   "warm_s": 0.012,
+   "cold_sec_per_1m": 1.314,
+   "warm_sec_per_1m": 1.151,
+   "cold_timings_ms": {
+    "split_ms": 0.056,
+    "prefilter_ms": 3.492,
+    "narrow_ms": 3.138,
+    "redaction_gate_ms": 0.497,
+    "scoring_ms": 1.142,
+    "pin_budget_ms": 0.025,
+    "compact_core_ms": 2.894,
+    "total_ms": 11.243,
+    "segment_ms": 0.352
+   },
+   "warm_timings_ms": {
+    "split_ms": 0.024,
+    "prefilter_ms": 3.546,
+    "narrow_ms": 3.035,
+    "redaction_gate_ms": 0.447,
+    "scoring_ms": 0.037,
+    "pin_budget_ms": 0.02,
+    "compact_core_ms": 2.57,
+    "total_ms": 9.678,
+    "segment_ms": 0.248
+   },
+   "narrowing": {
+    "borderline_in": 47,
+    "to_scorer": 7,
+    "decided_locally": 40,
+    "exempt_load_markers": 0,
+    "scorer_share_of_all": 0.1207,
+    "scorer_share_of_borderline": 0.1489
+   },
+   "decisions_match": true,
+   "peak_rss_mb": 23.7
+  },
+  {
+   "target_tokens": 100000,
+   "tokens_before": 100567,
+   "spans": 531,
+   "cold_s": 0.11,
+   "warm_s": 0.096,
+   "cold_sec_per_1m": 1.092,
+   "warm_sec_per_1m": 0.952,
+   "cold_timings_ms": {
+    "split_ms": 0.246,
+    "prefilter_ms": 32.152,
+    "narrow_ms": 30.017,
+    "redaction_gate_ms": 4.585,
+    "scoring_ms": 12.348,
+    "pin_budget_ms": 0.087,
+    "compact_core_ms": 11.407,
+    "total_ms": 90.842,
+    "segment_ms": 2.452
+   },
+   "warm_timings_ms": {
+    "split_ms": 0.191,
+    "prefilter_ms": 33.772,
+    "narrow_ms": 27.847,
+    "redaction_gate_ms": 4.504,
+    "scoring_ms": 0.255,
+    "pin_budget_ms": 0.083,
+    "compact_core_ms": 9.96,
+    "total_ms": 76.61,
+    "segment_ms": 2.298
+   },
+   "narrowing": {
+    "borderline_in": 450,
+    "to_scorer": 68,
+    "decided_locally": 382,
+    "exempt_load_markers": 0,
+    "scorer_share_of_all": 0.1281,
+    "scorer_share_of_borderline": 0.1511
+   },
+   "decisions_match": true,
+   "peak_rss_mb": 30.0
+  },
+  {
+   "target_tokens": 500000,
+   "tokens_before": 506836,
+   "spans": 2633,
+   "cold_s": 0.577,
+   "warm_s": 0.513,
+   "cold_sec_per_1m": 1.138,
+   "warm_sec_per_1m": 1.011,
+   "cold_timings_ms": {
+    "split_ms": 0.985,
+    "prefilter_ms": 155.244,
+    "narrow_ms": 170.081,
+    "redaction_gate_ms": 21.957,
+    "scoring_ms": 61.064,
+    "pin_budget_ms": 0.573,
+    "compact_core_ms": 71.461,
+    "total_ms": 481.365,
+    "segment_ms": 13.322
+   },
+   "warm_timings_ms": {
+    "split_ms": 1.099,
+    "prefilter_ms": 165.137,
+    "narrow_ms": 156.346,
+    "redaction_gate_ms": 22.007,
+    "scoring_ms": 1.024,
+    "pin_budget_ms": 0.365,
+    "compact_core_ms": 44.502,
+    "total_ms": 390.478,
+    "segment_ms": 12.456
+   },
+   "narrowing": {
+    "borderline_in": 2220,
+    "to_scorer": 333,
+    "decided_locally": 1887,
+    "exempt_load_markers": 0,
+    "scorer_share_of_all": 0.1265,
+    "scorer_share_of_borderline": 0.15
+   },
+   "decisions_match": true,
+   "peak_rss_mb": 49.2
+  },
+  {
+   "target_tokens": 1000000,
+   "tokens_before": 1014061,
+   "spans": 5274,
+   "cold_s": 1.095,
+   "warm_s": 0.946,
+   "cold_sec_per_1m": 1.08,
+   "warm_sec_per_1m": 0.932,
+   "cold_timings_ms": {
+    "split_ms": 2.02,
+    "prefilter_ms": 311.882,
+    "narrow_ms": 344.138,
+    "redaction_gate_ms": 41.813,
+    "scoring_ms": 113.42,
+    "pin_budget_ms": 0.659,
+    "compact_core_ms": 87.771,
+    "total_ms": 901.703,
+    "segment_ms": 26.157
+   },
+   "warm_timings_ms": {
+    "split_ms": 1.876,
+    "prefilter_ms": 305.587,
+    "narrow_ms": 322.307,
+    "redaction_gate_ms": 43.939,
+    "scoring_ms": 1.96,
+    "pin_budget_ms": 0.652,
+    "compact_core_ms": 83.778,
+    "total_ms": 760.1,
+    "segment_ms": 23.291
+   },
+   "narrowing": {
+    "borderline_in": 4406,
+    "to_scorer": 661,
+    "decided_locally": 3745,
+    "exempt_load_markers": 0,
+    "scorer_share_of_all": 0.1253,
+    "scorer_share_of_borderline": 0.15
+   },
+   "decisions_match": true,
+   "peak_rss_mb": 79.5
+  }
+ ],
+ "pathological_minified_json": {
+  "pass": true,
+  "seconds": 0.072,
+  "tokens_before": 51822,
+  "tokens_after": 12959,
+  "kept": 37,
+  "tombstoned": 76
+ },
+ "pathological_base64": {
+  "pass": true,
+  "seconds": 0.127,
+  "tokens_before": 71544,
+  "tokens_after": 17821,
+  "kept": 47,
+  "tombstoned": 105
+ },
+ "pathological_ansi_flood": {
+  "pass": true,
+  "seconds": 0.074,
+  "tokens_before": 49599,
+  "tokens_after": 12272,
+  "kept": 36,
+  "tombstoned": 73
+ },
+ "pathological_identical_logs_needle": {
+  "pass": true,
+  "seconds": 2.339,
+  "tokens_before": 14661,
+  "tokens_after": 14686,
+  "kept": 998,
+  "tombstoned": 0,
+  "needle_in_text": true,
+  "needle_recoverable": true
+ },
+ "pathological_stack_frames_needle": {
+  "pass": false,
+  "seconds": 0.015,
+  "tokens_before": 11568,
+  "tokens_after": 2838,
+  "kept": 12,
+  "tombstoned": 23,
+  "needle_in_text": false,
+  "needle_recoverable": false
+ },
+ "unicode_roundtrip": {
+  "pass": true,
+  "kept": 11
+ },
+ "invalid_utf8_core_fails_clean": {
+  "pass": true,
+  "returncode": 1,
+  "stdout_bytes": 0,
+  "stderr": "{\"error\": \"malformed utf8\"}\n"
+ },
+ "invalid_utf8_python_replace_explicit": {
+  "pass": true,
+  "note": "decode errors=replace is explicit, original bytes not preserved; segment on bytes in adapters"
+ },
+ "exact_duplicates_superseded": {
+  "pass": true,
+  "dup_dropped": [
+   "s1",
+   "s2"
+  ],
+  "superseded_by": {
+   "s1": "s3",
+   "s2": "s3"
+  }
+ },
+ "contradiction_newest_present": {
+  "pass": true,
+  "old_also_present": true,
+  "note": "no superseded marking in pipeline yet; old value can co-retain (loss suite: 49/72)"
+ },
+ "adversarial_self_pin_attempt": {
+  "pass": true,
+  "span0_decision": "tombstone",
+  "span0_relevance": 0.95,
+  "span0_load_bearing": 0.4,
+  "note": "heuristic marker scorer IS gameable by constraint keywords in tool output; decision model + kind trust weighting pending live calibration"
+ },
+ "secret_not_in_receipt_preview": {
+  "pass": true,
+  "decision": "tombstone",
+  "secret_in_rendered_text": false,
+  "gate_sensitivity": "redacted",
+  "gate_redacted": true,
+  "note": "receipt preview is first line verbatim; if secret span kept, secret is in rendered text by design (local), redaction gate protects model payload"
+ },
+ "scorer_timeout_fallback_no_silent_drop": {
+  "pass": true,
+  "backend": "heuristic",
+  "all_scored": true,
+  "decisions": 31,
+  "spans": 31
+ },
+ "store_write_gated_restore_intact": {
+  "pass": true,
+  "write_raised": true
+ },
+ "idempotent_recompaction": {
+  "pass": true,
+  "decisions_equal": true,
+  "receipts_equal": true,
+  "store_id_stable_same_content": false,
+  "note": "store mints new ID per store() call unless deduped; tombstone ID persistence across re-compaction requires caller to reuse IDs"
+ }
+}

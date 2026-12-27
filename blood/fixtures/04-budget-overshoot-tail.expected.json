@@ -1,0 +1,73 @@
+{
+ "kept_ids": [
+  "s6",
+  "s7",
+  "s8",
+  "s9"
+ ],
+ "dropped_ids": [
+  "s0",
+  "s1",
+  "s2",
+  "s3",
+  "s4",
+  "s5"
+ ],
+ "tombstones": [
+  {
+   "range": "s0-s5",
+   "receipt": "[[s0-s5 tombstoned · 6 span(s) · assistant_text · begins: old span 0 old span 0 old span 0 old span 0 old span 0 old span 0 old span 0 old]]"
+  }
+ ],
+ "decisions": [
+  {
+   "id": "s0",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s1",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s2",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s3",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s4",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s5",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s6",
+   "decision": "keep"
+  },
+  {
+   "id": "s7",
+   "decision": "keep"
+  },
+  {
+   "id": "s8",
+   "decision": "keep"
+  },
+  {
+   "id": "s9",
+   "decision": "keep"
+  }
+ ],
+ "tokens_before": 500,
+ "tokens_after": 217,
+ "stats": {
+  "spans": 10,
+  "kept": 4,
+  "tombstone_runs": 1,
+  "ratio": 0.434
+ },
+ "text": "CURRENT WORK:\nIntent: x\n========================================\n[[s0-s5 tombstoned · 6 span(s) · assistant_text · begins: old span 0 old span 0 old span 0 old span 0 old span 0 old span 0 old span 0 old]]\n\n[s6 · user_turn]\nrecent 0 recent 0 recent 0 recent 0 recent 0 recent 0 recent 0 recent 0 recent 0 recent 0 \n\n[s7 · user_turn]\nrecent 1 recent 1 recent 1 recent 1 recent 1 recent 1 recent 1 recent 1 recent 1 recent 1 \n\n[s8 · user_turn]\nrecent 2 recent 2 recent 2 recent 2 recent 2 recent 2 recent 2 recent 2 recent 2 recent 2 \n\n[s9 · user_turn]\nrecent 3 recent 3 recent 3 recent 3 recent 3 recent 3 recent 3 recent 3 recent 3 recent 3 "
+}

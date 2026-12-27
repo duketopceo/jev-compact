@@ -1,0 +1,140 @@
+name: release
+
+# Cut a release by tagging v<major>.<minor>.<patch> (see
+# docs/keep-receipts/releasing.md). Assets are named for the mise
+# github: backend: keep-receipts-<version>-<os>-<arch>.tar.gz|.zip
+# plus SHA256SUMS. The GitHub release is created as a DRAFT; publish
+# by hand after checking assets. No tag, no release: this workflow
+# never runs on branch pushes.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Dry-run version (builds + packages, no release)"
+        required: true
+        default: "0.0.0-dryrun"
+
+permissions:
+  contents: write
+
+env:
+  # Pin Blood everywhere; pre-alpha, no backward compatibility pre-1.0.
+  BLOOD_VERSION: "0.0.23"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: linux, arch: x86_64, runner: ubuntu-24.04, archive: tar.gz }
+          - { os: linux, arch: arm64, runner: ubuntu-24.04-arm, archive: tar.gz }
+          - { os: macos, arch: arm64, runner: macos-14, archive: tar.gz }
+          - { os: macos, arch: x86_64, runner: macos-13, archive: tar.gz }
+          - { os: windows, arch: x86_64, runner: windows-2022, archive: zip }
+          # windows/arm64 omitted until Blood support + runner label verified.
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Resolve version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "VERSION=${{ inputs.version }}" >> "$GITHUB_ENV"
+          else
+            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          fi
+      - name: Install Blood (pinned version and installer commit)
+        shell: bash
+        run: |
+          curl -fsSLO https://github.com/anomalyco/blood/raw/f3fc22cb0beab5bef698feaf274a7d472deb61af/tools/install/install.sh
+          sh install.sh --version "$BLOOD_VERSION"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build compact-core
+        shell: bash
+        run: |
+          cd blood/compact_core
+          blood test
+          ext=""; [ "${{ matrix.os }}" = "windows" ] && ext=".exe"
+          blood build --release -o "../compact-core$ext"
+      - name: Smoke test core (fixture + malformed)
+        shell: bash
+        run: |
+          ext=""; [ "${{ matrix.os }}" = "windows" ] && ext=".exe"
+          "blood/compact-core$ext" blood/fixtures/02-small-all-keep.input.json > /tmp/out.json
+          grep -q kept_ids /tmp/out.json
+          if "blood/compact-core$ext" blood/fixtures/12-malformed.input.json > /tmp/bad.json 2>/dev/null; then
+            echo "malformed fixture unexpectedly succeeded" >&2; exit 1
+          fi
+          test ! -s /tmp/bad.json
+      - name: Stage archive contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="stage"
+          mkdir -p "$stage/python"
+          ext=""; [ "${{ matrix.os }}" = "windows" ] && ext=".exe"
+          cp "blood/compact-core$ext" "$stage/keep-receipts-core$ext"
+          cp -R src/jev_compact shell mcp_restore "$stage/python/"
+          cp README.md LICENSE "$stage/"
+          if [ "${{ matrix.os }}" = "windows" ]; then
+            printf '@echo off\r\nset KEEP_RECEIPTS_CORE=%%~dp0keep-receipts-core.exe\r\nset PYTHONPATH=%%~dp0python;%%PYTHONPATH%%\r\npython -m jev_compact %%*\r\n' > "$stage/keep-receipts.cmd"
+          else
+            cat > "$stage/keep-receipts" <<'EOF'
+          #!/bin/sh
+          # Keep Receipts wrapper: Python shell entry point.
+          # Blood core sits beside this script; it never sees an API key.
+          dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+          KEEP_RECEIPTS_CORE="$dir/keep-receipts-core" \
+            PYTHONPATH="$dir/python${PYTHONPATH:+:$PYTHONPATH}" \
+            exec python3 -m jev_compact "$@"
+          EOF
+            chmod +x "$stage/keep-receipts" "$stage/keep-receipts-core"
+          fi
+      - name: Pack archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="keep-receipts-${VERSION}-${{ matrix.os }}-${{ matrix.arch }}"
+          mkdir -p dist
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            (cd stage && 7z a -tzip "../dist/${name}.zip" . >/dev/null)
+          else
+            tar -czf "dist/${name}.tar.gz" -C stage .
+          fi
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keep-receipts-${{ matrix.os }}-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum keep-receipts-* > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Keep Receipts $GITHUB_REF_NAME" \
+            --draft \
+            --notes "Blood ${BLOOD_VERSION} core plus Python shell. Install: mise use -g github:${GITHUB_REPOSITORY}. See SHA256SUMS."

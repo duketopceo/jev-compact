@@ -1,0 +1,86 @@
+{
+ "budget_tokens": 40,
+ "highlight_text": "CURRENT WORK:\nIntent: x",
+ "spans": [
+  {
+   "id": "s0",
+   "kind": "assistant_text",
+   "text": "old span 0 old span 0 old span 0 old span 0 old span 0 old span 0 old span 0 old span 0 old span 0 old span 0 ",
+   "relevance": 0.5,
+   "load_bearing": 0.1,
+   "token_est": 50
+  },
+  {
+   "id": "s1",
+   "kind": "assistant_text",
+   "text": "old span 1 old span 1 old span 1 old span 1 old span 1 old span 1 old span 1 old span 1 old span 1 old span 1 ",
+   "relevance": 0.5,
+   "load_bearing": 0.1,
+   "token_est": 50
+  },
+  {
+   "id": "s2",
+   "kind": "assistant_text",
+   "text": "old span 2 old span 2 old span 2 old span 2 old span 2 old span 2 old span 2 old span 2 old span 2 old span 2 ",
+   "relevance": 0.5,
+   "load_bearing": 0.1,
+   "token_est": 50
+  },
+  {
+   "id": "s3",
+   "kind": "assistant_text",
+   "text": "old span 3 old span 3 old span 3 old span 3 old span 3 old span 3 old span 3 old span 3 old span 3 old span 3 ",
+   "relevance": 0.5,
+   "load_bearing": 0.1,
+   "token_est": 50
+  },
+  {
+   "id": "s4",
+   "kind": "assistant_text",
+   "text": "old span 4 old span 4 old span 4 old span 4 old span 4 old span 4 old span 4 old span 4 old span 4 old span 4 ",
+   "relevance": 0.5,
+   "load_bearing": 0.1,
+   "token_est": 50
+  },
+  {
+   "id": "s5",
+   "kind": "assistant_text",
+   "text": "old span 5 old span 5 old span 5 old span 5 old span 5 old span 5 old span 5 old span 5 old span 5 old span 5 ",
+   "relevance": 0.5,
+   "load_bearing": 0.1,
+   "token_est": 50
+  },
+  {
+   "id": "s6",
+   "kind": "user_turn",
+   "text": "recent 0 recent 0 recent 0 recent 0 recent 0 recent 0 recent 0 recent 0 recent 0 recent 0 ",
+   "relevance": 0.9,
+   "load_bearing": 0.1,
+   "token_est": 50
+  },
+  {
+   "id": "s7",
+   "kind": "user_turn",
+   "text": "recent 1 recent 1 recent 1 recent 1 recent 1 recent 1 recent 1 recent 1 recent 1 recent 1 ",
+   "relevance": 0.9,
+   "load_bearing": 0.1,
+   "token_est": 50
+  },
+  {
+   "id": "s8",
+   "kind": "user_turn",
+   "text": "recent 2 recent 2 recent 2 recent 2 recent 2 recent 2 recent 2 recent 2 recent 2 recent 2 ",
+   "relevance": 0.9,
+   "load_bearing": 0.1,
+   "token_est": 50
+  },
+  {
+   "id": "s9",
+   "kind": "user_turn",
+   "text": "recent 3 recent 3 recent 3 recent 3 recent 3 recent 3 recent 3 recent 3 recent 3 recent 3 ",
+   "relevance": 0.9,
+   "load_bearing": 0.1,
+   "token_est": 50
+  }
+ ]
+}

@@ -11,14 +11,16 @@ Context compaction engine for agent harnesses. Scores transcript spans against t
 
 ## Key Files
 
-- `src/jev_compact/cli.py` — `jev-compact` entry: `compact`, `restore`, `highlight` verbs
-- `src/jev_compact/compact.py` — knapsack retention engine (score → rank → keep/tombstone/drop)
-- `src/jev_compact/scorer.py` — `HeuristicScorer` (offline) + `JevScorer` (TypeSafe/OpenRouter)
-- `src/jev_compact/highlight.py` — moving-highlight extraction
-- `src/jev_compact/store.py` — span store backing tombstone restore (atomic 0600 writes)
-- `mcp/restore_server.py` — stdio JSON-RPC MCP server (`get_span`, `list_tombstones`, `get_highlight`)
-- `adapters/claude-code/` — PreCompact + SessionStart hook wiring
-- `docs/design.md` — algorithm spec + adapter contract + harness matrix
+- `src/jev_compact/keep_cli.py` — `keep-receipts` / legacy `jev-compact` entry: `compact`, `restore`, `list`, `search`, `mcp`
+- `shell/pipeline.py` — segment → prefilter → redaction gate → scoring → pin budget → Blood core (or `shell/core.py` Python fallback)
+- `shell/redaction.py` — local redaction gate; secrets stay out of requests, highlights, and stored tombstones
+- `shell/scorer.py` — TypeSafe Decisions (`typesafe/jev-1.16`) + fallback (`perplexity/pplx-decider-v1.3:free`), heuristic offline scorer
+- `shell/core.py` — pure-Python parity fallback when the Blood binary is absent
+- `mcp_restore/` — stdio JSON-RPC MCP server (`keep-receipts mcp serve --store PATH`) + SQLite tombstone store
+- `adapters/` — Claude Code, Codex, and OpenCode augment-style adapters
+- `claude-plugin/` — staged keep-receipts hooks plugin
+- `docs/design.md` — pipeline, store, flags, and security spec
+- `packaging/` — cross-platform release workflow and draft installer metadata
 
 ## Current Status
 
@@ -28,15 +30,17 @@ Context compaction engine for agent harnesses. Scores transcript spans against t
 
 ## Active Issues / Known State
 
-- `JevScorer` native TypeSafe `/v1/systemone` request schema written from public docs — still needs a TypeSafe key to verify. The OpenRouter path IS verified live (2026-09-19): TypeSafe models serve via `POST /api/alpha/decisions` (model `~typesafe/jev-latest` or `typesafe/jev-1.13`) — `state` + `questions` map of `score`/`noul`/`choice` primitives, ~$0.000016/span, both scoring axes in one call. Non-TypeSafe OpenRouter slugs fall back to generic chat JSON scoring.
-- Codex + OpenCode adapters not yet wired (see tracking issue).
+- Live Decisions scoring uses OpenRouter `POST /api/alpha/decisions` with `state` + `questions` (`score`/`noul`/`choice`) primitives, verified 2026-12-26; primary and fallback models are pinned in `shell/scorer.py`.
+- `typesafe/jev-1.16` live wire shape is documented in `shell/README.md`; re-verify on model changes.
+- Codex and OpenCode adapters are augment-style; only Claude Code hooks have automated tests.
+- Legacy `src/jev_compact/cli.py`, `compact.py`, and `store.py` remain for transcript loading and compatibility tests; the public CLI routes exclusively through `keep_cli.py`.
 
 ## Agent Instructions (repo-specific)
 
 - Python 3.11+, **stdlib only** for the core package — no runtime deps without discussion.
 - Type hints on every signature; `pathlib` over `os.path`; `logging` over `print` (CLI output excepted).
 - Compaction is non-destructive by design: never delete source transcripts; tombstones must resolve back to verbatim spans via the store.
-- Tests run with `python -m pytest tests/` (pytest via `uvx --with pytest pytest` when not installed).
+- Tests run with full `pytest` from the repo root (or `uvx --with pytest pytest`); CI runs ruff `E9,F` and gitleaks.
 - Default: follow duketopceo/luke-agents for all standards.
 
 
