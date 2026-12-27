@@ -20,3 +20,18 @@ Known gaps: Blood installer script is fetched from HEAD (version
 pinned via `--version`, script itself unpinned); windows/arm64 leg
 omitted until Blood support is verified; macos-13 (Intel) runner is
 being retired upstream, drop that leg when it disappears.
+
+## Workflow files pending install
+
+The GitHub App integration used to push this PR lacks the
+`workflows` permission, so `.github/workflows/ci.yml` (updated) and
+`.github/workflows/release.yml` (new) could not be pushed directly.
+Exact copies are staged in `packaging/workflows/`. To activate:
+
+```sh
+cp packaging/workflows/ci.yml .github/workflows/ci.yml
+cp packaging/workflows/release.yml .github/workflows/release.yml
+git add .github/workflows && git commit -m "ci: activate workflows" && git push
+```
+
+Until then CI runs the old single-job workflow.
