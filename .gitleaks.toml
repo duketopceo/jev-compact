@@ -2,6 +2,9 @@
 [extend]
 useDefault = true
 
-[[allowlists]]
-description = "Synthetic API key fixture in shell indexing test"
-paths = ['''^shell/tests/test_indexing\.py$''']
+[allowlist]
+description = "Synthetic secret fixtures in shell tests"
+paths = [
+  '''shell/tests/test_indexing\.py''',
+  '''shell/tests/test_shell\.py''',
+]

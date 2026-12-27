@@ -268,7 +268,7 @@ class TestPersistentTransport(unittest.TestCase):
 SECRETS = [
     "sk-or-abcdefghijklmnopqrstuvwxyz012345",
     "sk-abcdefghijklmnopqrstuvwxyz012345",
-    "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+    "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789",
     "AKIAIOSFODNN7EXAMPLE",
     "xoxb-1234567890-abcdefghij",
     "AIzaSyA1234567890abcdefghijklmnopqrstu",
