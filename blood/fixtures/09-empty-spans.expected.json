@@ -1,0 +1,63 @@
+{
+ "kept_ids": [
+  "s0",
+  "s1",
+  "s4",
+  "s5",
+  "s6",
+  "s7"
+ ],
+ "dropped_ids": [
+  "s2",
+  "s3"
+ ],
+ "tombstones": [
+  {
+   "range": "s2-s3",
+   "receipt": "[[s2-s3 tombstoned · 2 span(s) · assistant_text,tool · begins: second dropped span]]"
+  }
+ ],
+ "decisions": [
+  {
+   "id": "s0",
+   "decision": "keep"
+  },
+  {
+   "id": "s1",
+   "decision": "keep"
+  },
+  {
+   "id": "s2",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s3",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s4",
+   "decision": "keep"
+  },
+  {
+   "id": "s5",
+   "decision": "keep"
+  },
+  {
+   "id": "s6",
+   "decision": "keep"
+  },
+  {
+   "id": "s7",
+   "decision": "keep"
+  }
+ ],
+ "tokens_before": 265,
+ "tokens_after": 157,
+ "stats": {
+  "spans": 8,
+  "kept": 6,
+  "tombstone_runs": 1,
+  "ratio": 0.592
+ },
+ "text": "CURRENT WORK:\nIntent: z\n========================================\n[s0 · assistant_text]\nfirst dropped span with text\n\n[[s2-s3 tombstoned · 2 span(s) · assistant_text,tool · begins: second dropped span]]\n\n[s4 · user_turn]\nrecent one\n\n[s5 · assistant_text]\nrecent two\n\n[s6 · assistant_text]\nrecent three\n\n[s7 · user_turn]\nrecent four"
+}

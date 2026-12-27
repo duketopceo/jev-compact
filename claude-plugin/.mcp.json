@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "keep-receipts-restore": {
+      "command": "keep-receipts",
+      "args": [
+        "mcp",
+        "serve",
+        "--store",
+        "${CLAUDE_PLUGIN_DATA}/tombstones.db"
+      ]
+    }
+  }
+}

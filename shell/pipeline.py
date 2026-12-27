@@ -1,0 +1,446 @@
+"""End-to-end pipeline: synthetic transcript -> segment -> prefilter ->
+redaction gate -> cache/heuristic scoring (offline) -> Blood compact-core
+-> decisions, with a per-stage timing breakdown and token receipt.
+
+The compact-core input shape matches the fixtures exactly
+({"budget_tokens", "tail_keep", "highlight_text", "spans": [pre-scored]}),
+so no adaptation layer is needed; scored spans are serialized as-is and
+piped to the binary on stdin.
+
+Run:  python3 -m shell.pipeline [--tokens 110000] [--budget-ratio 0.25]
+      (from ~/workspace/jev-compact-blood) -- writes results/pipeline.json
+Synthetic data only. No network, no keys: the offline heuristic scorer
+is used unless a caller injects another scorer.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import re
+import subprocess
+import time
+
+try:
+    from .bm25 import narrow
+    from .cache import ScoreCache, highlight_version, prescore
+    from .flags import compute_flags, format_flags_summary
+    from .pins import enforce_pin_budget
+    from .prefilter import prefilter
+    from .redaction import gate_span, redact
+    from .scorer import HeuristicScorer
+    from .spans import Span, est_tokens
+    from .split import split_giant_spans
+except ImportError:  # pragma: no cover
+    from bm25 import narrow
+    from cache import ScoreCache, highlight_version, prescore
+    from flags import compute_flags, format_flags_summary
+    from pins import enforce_pin_budget
+    from prefilter import prefilter
+    from redaction import gate_span, redact
+    from scorer import HeuristicScorer
+    from spans import Span, est_tokens
+    from split import split_giant_spans
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_STAGING = os.path.dirname(_HERE)
+DEFAULT_CORE = (os.environ.get("KEEP_RECEIPTS_CORE")
+                or os.path.join(_STAGING, "blood", "compact-core"))
+DEFAULT_RESULTS = os.path.join(_STAGING, "results", "pipeline.json")
+
+_ROLE = re.compile(r"^(USER|ASSISTANT|TOOL|SYSTEM):\s?(.*)$")
+_KIND = {"USER": "user_turn", "ASSISTANT": "assistant_text",
+         "TOOL": "tool", "SYSTEM": "system"}
+
+
+def segment(transcript: str) -> list[Span]:
+    """Split a transcript into spans. Lines starting USER:/ASSISTANT:/
+    TOOL:/SYSTEM: open a new span; other lines continue it. Text before
+    the first marker (or with no markers) splits on blank lines."""
+    spans: list[Span] = []
+    kind, buf = None, []
+
+    def flush():
+        if buf and (kind is not None or "".join(buf).strip()):
+            text = "\n".join(buf).strip("\n")
+            spans.append(Span(id=f"s{len(spans)}", kind=kind or "other",
+                              text=text, position=len(spans)))
+
+    for line in transcript.splitlines():
+        m = _ROLE.match(line)
+        if m:
+            flush()
+            kind, buf = _KIND[m.group(1)], [m.group(2)]
+        else:
+            buf.append(line)
+    flush()
+    if spans and all(s.kind == "other" for s in spans) and len(spans) == 1:
+        paras = [p for p in re.split(r"\n\s*\n", transcript) if p.strip()]
+        if len(paras) > 1:
+            spans = [Span(id=f"s{i}", kind="other", text=p.strip(), position=i)
+                     for i, p in enumerate(paras)]
+    for i, span in enumerate(spans):
+        span.position = i
+    return spans
+
+
+# --------------------------------------------------------------------------
+# Synthetic transcript (deterministic, seeded; no real data, one fake
+# secret-shaped span to prove the gate flags it -- value is synthetic)
+# --------------------------------------------------------------------------
+
+_TOPICS = ["parser tokeniser", "cache invalidation", "retry backoff",
+           "schema migration", "queue worker", "auth session",
+           "billing webhook", "search indexer", "deploy pipeline",
+           "metrics exporter"]
+_FILLER = ("the {topic} path reads config, walks the input, records "
+           "timings, and writes a summary row for later inspection. ")
+
+
+def generate_synthetic(target_tokens: int = 110_000, seed: int = 20261226) -> str:
+    rng = random.Random(seed)
+    parts: list[str] = [
+        "USER: Constraint: never use the staging database for parser tests, "
+        "and always pin dependency versions exactly.",
+        "SYSTEM: session start, workspace synthetic, no real data.",
+    ]
+    tokens = sum(est_tokens(p) for p in parts)
+    i = 0
+    # 5% headroom: segmentation strips the ROLE: prefixes counted here.
+    while tokens < target_tokens * 1.05:
+        i += 1
+        topic = rng.choice(_TOPICS)
+        roll = rng.random()
+        if roll < 0.06:
+            part = (f"USER: Remember the {topic} decision: keep the old "
+                    f"interface until v2 ships, do not rename fields.")
+        elif roll < 0.12:
+            # Repeated log lines in one tool span: exercises log collapse.
+            lines = [f"TOOL: {topic} batch {i} log:"]
+            lines += [f"worker heartbeat ok shard {i % 7}"] * 14
+            lines.append(f"batch {i} finished in {rng.randint(3, 900)}ms")
+            part = "\n".join(lines)
+        elif roll < 0.18:
+            part = (f"TOOL: pytest run {i}: {rng.randint(0, 3)} failed, "
+                    f"{rng.randint(40, 400)} passed in {topic} suite")
+        elif roll < 0.22:
+            # Exact duplicate of a fixed tool span: exercises dedupe.
+            part = "TOOL: config dump: feature_flags={beta: true, legacy: false}"
+        elif roll < 0.55:
+            body = _FILLER.format(topic=topic) * rng.randint(4, 9)
+            part = (f"ASSISTANT: Working on {topic}, step {i}, "
+                    f"checkpoint {rng.randint(1000, 9999)}. {body}")
+        else:
+            body = _FILLER.format(topic=topic) * rng.randint(5, 12)
+            part = (f"TOOL: {topic} output {i} "
+                    f"({rng.randint(10, 9999)} rows): {body}")
+        parts.append(part)
+        tokens += est_tokens(part)
+    parts.append("TOOL: ERROR traceback in parser tokeniser: "
+                 "ValueError at src/parse.py line 412, exit code 1")
+    parts.append("USER: Focus now on fixing the parser tokeniser error "
+                 "in src/parse.py and keep the staging constraint.")
+    # Fake secret-shaped span, deliberately outside the tail so it goes
+    # through the redaction gate as borderline.
+    parts.append("TOOL: synthetic config: api_key=sk-synthetic0000000000000000")
+    parts.append("ASSISTANT: Investigating the parser tokeniser error now.")
+    parts.append("TOOL: running parser tests")
+    parts.append("ASSISTANT: first results incoming")
+    parts.append("USER: keep going")
+    return "\n".join(parts)
+
+
+HIGHLIGHT = ("CURRENT WORK:\nIntent: fix the parser tokeniser error in "
+             "src/parse.py; never use the staging database.")
+
+
+def store_tombstones(spans, decisions, store, session_id="default"):
+    """Store tombstoned spans in one batch transaction.
+
+    Uses the pre-collapse original text so verbatim restore is exact.
+    Secret-shaped content is redacted before it reaches disk; secret spans
+    are therefore intentionally not byte-identical on restore.
+    """
+    by_id = {s.id: s for s in spans}
+    sens_map = {"none": "internal", "redacted": "sensitive",
+                "secret": "secret"}
+    items, ids = [], []
+    for d in decisions:
+        if d["decision"] == "keep":
+            continue
+        s = by_id[d["id"]]
+        if not s.text.strip():
+            continue
+        gate_span(s)
+        original = s.meta.get("original_text", s.text)
+        full = redact(original)
+        sensitivity = s.sensitivity
+        if full.sensitivity == "secret":
+            sensitivity = "secret"
+        elif full.sensitivity == "redacted" and sensitivity == "none":
+            sensitivity = "redacted"
+        s.sensitivity = sensitivity
+        verbatim = full.text if sensitivity != "none" else original
+        prefix = ""
+        if "part_index" in s.meta:
+            prefix = (f"[parent {s.meta['parent_id']} part "
+                      f"{s.meta['part_index'] + 1}/{s.meta['part_count']} "
+                      f"chars {s.meta['char_start']}-{s.meta['char_end']}] ")
+        summary = prefix + (redact(verbatim).text.strip().splitlines() or [""])[0][:160]
+        items.append(dict(verbatim=verbatim, summary=summary or "span",
+                          kind=s.kind, session_id=session_id,
+                          sensitivity=sens_map.get(s.sensitivity,
+                                                   "internal")))
+        ids.append(s.id)
+    receipts = store.store_many(items) if items else []
+    return {sid: r["id"] for sid, r in zip(ids, receipts)}
+
+
+def _run_core(core_input: dict, core_path: str | None) -> dict:
+    """Run Blood when the binary exists; otherwise use the parity fallback."""
+    if core_path and os.path.isfile(core_path) and os.access(core_path, os.X_OK):
+        proc = subprocess.run([core_path], input=json.dumps(core_input),
+                              capture_output=True, text=True, timeout=300)
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"compact-core exited {proc.returncode}: {proc.stderr[:300]}")
+        return json.loads(proc.stdout)
+    try:
+        from .core import compact as py_compact
+    except ImportError:  # pragma: no cover
+        from core import compact as py_compact
+    return py_compact(core_input)
+
+
+def run_pipeline_spans(spans, highlight_text=HIGHLIGHT,
+                       budget_ratio=None, budget_tokens=None, scorer=None,
+                       cache=None, core_path=DEFAULT_CORE, tail_keep=4,
+                       narrow_share=0.15, legacy=False, store=None,
+                       session_id="default", pin_share=0.60,
+                       include_text=False):
+    """Adapter entry point: list[Span] in transcript order -> report.
+
+    Fixed path (2026-12-26 corpus): split giant spans -> prefilter ->
+    narrow (hard band cap, local load capped below pin) -> full-text
+    gate on scorer band -> prescore -> pin budget cap -> Blood core.
+    legacy=True reproduces pre-fix behavior for before/after measure.
+    Report is JSON-safe except decisions; no span text.
+    """
+    scorer = scorer or HeuristicScorer()
+    cache = cache if cache is not None else ScoreCache()
+    timings = {}
+    tokens_before_raw = sum(s.token_est for s in spans)
+    spans_in = len(spans)
+
+    if not legacy:
+        t0 = time.perf_counter()
+        spans = split_giant_spans(spans)
+        timings["split_ms"] = (time.perf_counter() - t0) * 1000
+
+    t0 = time.perf_counter()
+    pre = prefilter(spans, tail_keep=tail_keep)
+    timings["prefilter_ms"] = (time.perf_counter() - t0) * 1000
+
+    narrow_stats = None
+    to_score = pre.borderline
+    if narrow_share is not None:
+        t0 = time.perf_counter()
+        narrowed = narrow(pre.borderline, highlight_text,
+                          target_share=narrow_share, legacy=legacy)
+        timings["narrow_ms"] = (time.perf_counter() - t0) * 1000
+        to_score = narrowed.to_scorer
+        narrow_stats = narrowed.stats(len(spans))
+
+    t0 = time.perf_counter()
+    gated = [gate_span(s) for s in to_score]
+    timings["redaction_gate_ms"] = (time.perf_counter() - t0) * 1000
+    flagged = sum(1 for g in gated if g.sensitivity != "none")
+
+    t0 = time.perf_counter()
+    heuristic_scores = HeuristicScorer().score(
+        to_score, highlight_text).scores
+    # Redaction-flagged spans are scored locally, never sent to a model.
+    local_ids = {s.id for s, g in zip(to_score, gated)
+                 if g.sensitivity != "none"}
+    remote_spans = [s for s in to_score if s.id not in local_ids]
+    local_spans = [s for s in to_score if s.id in local_ids]
+    score_stats = prescore(remote_spans, highlight_text, scorer, cache)
+    for s in local_spans:
+        s.relevance, s.load_bearing = heuristic_scores[s.id]
+        cache.put(s, score_stats["highlight_version"], s.relevance,
+                  s.load_bearing, "heuristic-local")
+    if local_spans:
+        cache.save()
+    score_stats["local_scored"] = len(local_spans)
+    score_stats["spans"] = len(to_score)
+    timings["scoring_ms"] = (time.perf_counter() - t0) * 1000
+    for s in to_score:
+        if (s.load_bearing or 0) >= 0.8 and "pin_source" not in s.meta:
+            s.meta["pin_source"] = score_stats["backend"]
+
+    if budget_tokens is not None:
+        budget = max(1, int(budget_tokens))
+    else:
+        ratio = 0.25 if budget_ratio is None else float(budget_ratio)
+        budget = max(1, int(tokens_before_raw * ratio))
+    pins = None
+    if not legacy:
+        t0 = time.perf_counter()
+        pins = enforce_pin_budget(spans, budget, tail_keep=tail_keep,
+                                  pin_share=pin_share)
+        timings["pin_budget_ms"] = (time.perf_counter() - t0) * 1000
+
+    core_input = {"budget_tokens": budget, "tail_keep": tail_keep,
+                  "highlight_text": highlight_text,
+                  "spans": [s.to_core_dict() for s in spans]}
+    t0 = time.perf_counter()
+    core_out = _run_core(core_input, core_path)
+    timings["compact_core_ms"] = (time.perf_counter() - t0) * 1000
+    core_out["text"] = redact(core_out["text"]).text
+    for tb in core_out.get("tombstones", []):
+        tb["receipt"] = redact(tb["receipt"]).text
+
+    decisions = core_out["decisions"]
+    kept_ids = {d["id"] for d in decisions if d["decision"] == "keep"}
+    survival = {}
+    for kind in sorted({s.kind for s in spans}):
+        ks = [s for s in spans if s.kind == kind]
+        kept_k = sum(1 for s in ks if s.id in kept_ids)
+        survival[kind] = {"total": len(ks), "kept": kept_k,
+                          "kept_pct": round(kept_k / max(1, len(ks)), 4),
+                          "tokens": sum(s.token_est for s in ks),
+                          "kept_tokens": sum(s.token_est for s in ks
+                                             if s.id in kept_ids)}
+    store_map = None
+    if store is not None:
+        t0 = time.perf_counter()
+        store_map = store_tombstones(spans, decisions, store, session_id)
+        timings["store_ms"] = (time.perf_counter() - t0) * 1000
+
+    model_scores = score_stats.pop("model_scores", {})
+    is_remote = score_stats["backend"] not in ("heuristic", "cache")
+    quality_flags = compute_flags(
+        spans, decisions, pins=pins, survival_by_kind=survival,
+        local_scored_ids=local_ids if is_remote else set(),
+        model_scores=model_scores if is_remote else None,
+        heuristic_scores=heuristic_scores if is_remote else None,
+        store_map=store_map,
+        scorer_flags=score_stats.get("flags") or [])
+    timings["total_ms"] = sum(timings.values())
+    overshoot = max(0, core_out["tokens_after"] - budget)
+    report = {
+        "spans": len(spans), "spans_in": spans_in, "legacy": legacy,
+        "prefilter": pre.stats(),
+        "redaction": {"borderline_gated": len(gated), "flagged": flagged,
+                      "sensitivity_counts": _count_sensitivity(spans)},
+        "scoring": score_stats, "backend": score_stats["backend"],
+        "narrowing": narrow_stats,
+        "scorer_band": {
+            "borderline": len(pre.borderline), "to_scorer": len(to_score),
+            "share": round(len(to_score) / max(1, len(pre.borderline)), 4)},
+        "cache": cache.stats(),
+        "budget_tokens": budget, "budget_ratio": budget_ratio,
+        "budget_overshoot_tokens": overshoot,
+        "tokens_before": core_out["tokens_before"],
+        "tokens_after": core_out["tokens_after"],
+        "ratio": core_out["stats"]["ratio"],
+        "kept": core_out["stats"]["kept"],
+        "tombstoned": len(decisions) - core_out["stats"]["kept"],
+        "pins": pins, "survival_by_kind": survival,
+        "token_receipt": {
+            "tokens_before": core_out["tokens_before"],
+            "tokens_after": core_out["tokens_after"],
+            "ratio": core_out["stats"]["ratio"],
+            "kept": core_out["stats"]["kept"],
+            "tombstone_runs": core_out["stats"]["tombstone_runs"],
+            "budget_overshoot_tokens": overshoot},
+        "decisions": decisions,
+        "quality_flags": quality_flags,
+        "quality_flags_summary": format_flags_summary(quality_flags),
+        "store_map": store_map,
+        "timings": {k: round(v, 3) for k, v in timings.items()},
+        "timings_ms": {k: round(v, 3) for k, v in timings.items()},
+        "highlight_version": highlight_version(highlight_text),
+    }
+    if include_text:
+        report["text"] = core_out["text"]
+    return report
+
+
+def run_pipeline(transcript: str, highlight_text: str = HIGHLIGHT,
+                 budget_ratio: float = 0.25, scorer=None,
+                 cache: ScoreCache | None = None,
+                 core_path: str = DEFAULT_CORE, tail_keep: int = 4,
+                 narrow_share: float | None = None) -> dict:
+    """Toy-format transcript entry; delegates to run_pipeline_spans.
+    narrow_share=None preserves the old no-narrowing default here."""
+    t0 = time.perf_counter()
+    spans = segment(transcript)
+    seg_ms = (time.perf_counter() - t0) * 1000
+    report = run_pipeline_spans(
+        spans, highlight_text, budget_ratio=budget_ratio, scorer=scorer,
+        cache=cache, core_path=core_path, tail_keep=tail_keep,
+        narrow_share=narrow_share)
+    report["timings_ms"]["segment_ms"] = round(seg_ms, 3)
+    report["timings_ms"]["total_ms"] = round(sum(
+        v for k, v in report["timings_ms"].items() if k != "total_ms"), 3)
+    report["timings"] = report["timings_ms"]
+    return report
+
+
+def _count_sensitivity(spans: list[Span]) -> dict:
+    counts: dict[str, int] = {}
+    for s in spans:
+        counts[s.sensitivity] = counts.get(s.sensitivity, 0) + 1
+    return counts
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--tokens", type=int, default=110_000)
+    ap.add_argument("--budget-ratio", type=float, default=0.25)
+    ap.add_argument("--core", default=DEFAULT_CORE)
+    ap.add_argument("--out", default=DEFAULT_RESULTS)
+    ap.add_argument("--cache", default=os.path.join(
+        _STAGING, "results", "score-cache.json"))
+    args = ap.parse_args(argv)
+
+    transcript = generate_synthetic(args.tokens)
+    # Cold run: empty cache file. Warm run: same cache, all hits --
+    # the incremental pre-scoring story, measured not asserted.
+    if os.path.exists(args.cache):
+        os.remove(args.cache)
+    cold = run_pipeline(transcript, budget_ratio=args.budget_ratio,
+                        cache=ScoreCache(args.cache), core_path=args.core)
+    warm = run_pipeline(transcript, budget_ratio=args.budget_ratio,
+                        cache=ScoreCache(args.cache), core_path=args.core)
+
+    report = {
+        "synthetic": True,
+        "target_tokens": args.tokens,
+        "transcript_chars": len(transcript),
+        "cold": cold,
+        "warm": warm,
+        "decisions_match_cold_warm": cold["decisions"] == warm["decisions"],
+    }
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+    with open(args.out, "w", encoding="utf-8") as fh:
+        json.dump(report, fh, indent=1)
+    for label, run in (("cold", cold), ("warm", warm)):
+        r = run["token_receipt"]
+        print(f"{label}: spans={run['spans']} prefilter={run['prefilter']} "
+              f"scoring={run['scoring']['backend']} "
+              f"fresh={run['scoring']['scored_fresh']} "
+              f"hits={run['scoring']['cache_hits']}")
+        print(f"{label}: tokens {r['tokens_before']} -> {r['tokens_after']} "
+              f"(ratio {r['ratio']}, kept {r['kept']}, "
+              f"tombstone runs {r['tombstone_runs']})")
+        print(f"{label}: timings_ms={run['timings_ms']}")
+    print(f"decisions match cold/warm: {report['decisions_match_cold_warm']}")
+    print(f"wrote {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

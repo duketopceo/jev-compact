@@ -1,0 +1,70 @@
+{
+ "budget_tokens": 150,
+ "highlight_text": "CURRENT WORK:\nIntent: z",
+ "spans": [
+  {
+   "id": "s0",
+   "kind": "assistant_text",
+   "text": "first dropped span with text",
+   "relevance": 0.1,
+   "load_bearing": 0.0,
+   "token_est": 60
+  },
+  {
+   "id": "s1",
+   "kind": "assistant_text",
+   "text": "   \n  ",
+   "relevance": 0.99,
+   "load_bearing": 0.99,
+   "token_est": 5
+  },
+  {
+   "id": "s2",
+   "kind": "tool",
+   "text": "second dropped span",
+   "relevance": 0.1,
+   "load_bearing": 0.0,
+   "token_est": 60
+  },
+  {
+   "id": "s3",
+   "kind": "assistant_text",
+   "text": "",
+   "relevance": 0.0,
+   "load_bearing": 0.0,
+   "token_est": 60
+  },
+  {
+   "id": "s4",
+   "kind": "user_turn",
+   "text": "recent one",
+   "relevance": 0.9,
+   "load_bearing": 0.1,
+   "token_est": 20
+  },
+  {
+   "id": "s5",
+   "kind": "assistant_text",
+   "text": "recent two",
+   "relevance": 0.9,
+   "load_bearing": 0.1,
+   "token_est": 20
+  },
+  {
+   "id": "s6",
+   "kind": "assistant_text",
+   "text": "recent three",
+   "relevance": 0.9,
+   "load_bearing": 0.1,
+   "token_est": 20
+  },
+  {
+   "id": "s7",
+   "kind": "user_turn",
+   "text": "recent four",
+   "relevance": 0.9,
+   "load_bearing": 0.1,
+   "token_est": 20
+  }
+ ]
+}

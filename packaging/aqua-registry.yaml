@@ -1,0 +1,46 @@
+# DRAFT aqua registry entry for keep-receipts. Not submitted anywhere.
+#
+# Target location if ever contributed: aquaproj/aqua-registry at
+# pkgs/duketopceo/jev-compact/registry.yaml, alongside the pkg.yaml and
+# scaffold.yaml that repo's tooling generates. Validate with aqua's
+# registry tooling (aqua gr / scaffold) before proposing; field shapes
+# below follow the aqua registry-config reference but are UNVERIFIED
+# against a real aqua install, and no keep-receipts release exists yet
+# for it to install from.
+#
+# Asset contract it assumes (see packaging/README.md):
+#   keep-receipts-<version>-<linux|macos|windows>-<x86_64|arm64>.tar.gz/.zip
+#   executable keep-receipts (or .cmd) at archive root, SHA256SUMS.
+# aqua template vars differ from our tokens, hence replacements:
+#   .OS is darwin/linux/windows  -> darwin becomes macos
+#   .Arch is amd64/arm64         -> amd64 becomes x86_64
+# yaml-language-server: $schema=https://raw.githubusercontent.com/aquaproj/aqua/main/json-schema/registry.json
+packages:
+  - type: github_release
+    repo_owner: duketopceo
+    repo_name: jev-compact  # repo keeps its old name; release assets use keep-receipts
+    description: Context compaction with per-span keep, tombstone, or drop decisions and verbatim restore
+    asset: keep-receipts-{{trimV .Version}}-{{.OS}}-{{.Arch}}.{{.Format}}
+    format: tar.gz
+    replacements:
+      darwin: macos
+      amd64: x86_64
+    overrides:
+      - goos: windows
+        format: zip
+    files:
+      # TODO: windows archive root holds keep-receipts.cmd, not
+      # keep-receipts; confirm how aqua handles a .cmd entry point, or
+      # ship a tested shim. Also confirm the wrapper's python3 requirement
+      # is acceptable to aqua users.
+      - name: keep-receipts
+    # TODO: verify checksum block shape against current aqua docs and a
+    # real release. Intended: verify each archive against the
+    # SHA256SUMS asset published in the same GitHub release.
+    checksum:
+      type: github_release
+      asset: SHA256SUMS
+      algorithm: sha256
+    # TODO: supported_envs / version_constraint once the platform
+    # matrix is proven (Blood builds per OS/arch unverified), and
+    # version_filter if non-release tags ever appear in the repo.

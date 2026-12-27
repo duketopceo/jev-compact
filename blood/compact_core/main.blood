@@ -1,0 +1,382 @@
+// compact-core: Blood port of jev-compact retention core (slice 1).
+// Input: pre-scored spans JSON (file arg or stdin). Output: decisions JSON.
+// Semantics mirror src/jev_compact/compact.py as read 2026-12-26:
+// TAIL_KEEP=4, PIN_LOAD=0.8, W_REL=0.65, W_LOAD=0.35, TOMBSTONE_TOKENS=12.
+// No network, no keys: scoring/security stay in the Python shell.
+namespace compact_core
+
+pub enum BadInput {
+    Bad,
+}
+
+pub struct Span {
+    idx: u64,
+    id: str,
+    kind: str,
+    text: str,
+    tokens: u64,
+    rel: f64,
+    load: f64,
+    keep: bool = false,
+}
+
+fn char_count(s: str) -> u64 {
+    let n: u64 = 0
+    for c in s.chars() {
+        n = n + 1
+    }
+    n
+}
+
+fn est_tokens(s: str) -> u64 {
+    let n = char_count(s) / 4
+    if n < 1 { 1 } else { n }
+}
+
+fn clamp01(x: f64) -> f64 {
+    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+
+fn as_str(v: std.json.Value) -> str fails { BadInput } {
+    match v {
+        .Str { value } => value.clone(),
+        _ => fail .Bad,
+    }
+}
+
+fn as_f64(v: std.json.Value) -> f64 fails { BadInput } {
+    match v {
+        .Number { value } => std.num.parse_f64(value.text) ?? fail .Bad,
+        _ => fail .Bad,
+    }
+}
+
+fn as_u64(v: std.json.Value) -> u64 fails { BadInput } {
+    match v {
+        .Number { value } => {
+            let r: Option<u64> = try std.num.parse_u64(value.text)
+            r ?? fail .Bad
+        },
+        _ => fail .Bad,
+    }
+}
+
+fn field(v: std.json.Value, key: str) -> std.json.Value fails { BadInput } {
+    let r = try v.get(key)
+    if r.is_ok() { r.ok() ?? fail .Bad } else { fail .Bad }
+}
+
+fn opt_field(v: std.json.Value, key: str) -> Option<std.json.Value> {
+    let r = try v.get(key)
+    r.ok()
+}
+
+fn preview(text: str) -> str {
+    let stripped = text.trim()
+    if stripped.is_empty() {
+        return "(empty)"
+    }
+    let lines = stripped.lines()
+    let first = if lines.len() > 0 { lines[0].clone() } else { "(empty)" }
+    let out = ""
+    let n: u64 = 0
+    for c in first.chars() {
+        if n >= 80 {
+            break
+        }
+        std.text.push_scalar(mut out, c)
+        n = n + 1
+    }
+    out
+}
+
+fn id_num(id: str, fallback: u64) -> u64 {
+    if id.len() > 1 {
+        let rest = id[1..id.len()].clone()
+        let r: Option<u64> = try std.num.parse_u64(rest)
+        if r.is_some() { return r ?? fallback }
+    }
+    fallback
+}
+
+fn num_value(n: u64) -> std.json.Value {
+    std.json.Value.Number { value: std.json.Number { text: "${n}" } }
+}
+
+fn str_value(s: str) -> std.json.Value {
+    std.json.Value.Str { value: s.clone() }
+}
+
+fn str_list(items: Vec<str>) -> std.json.Value {
+    let vals: Vec<std.json.Value> = []
+    for s in items {
+        vals.push(str_value(s.clone()))
+    }
+    std.json.Value.List { items: vals.items }
+}
+
+fn pad3(n: u64) -> str {
+    if n < 10 {
+        "00${n}"
+    } else if n < 100 {
+        "0${n}"
+    } else {
+        "${n}"
+    }
+}
+
+fn run_range(spans: Vec<Span>, run: Vec<u64>) -> str {
+    if run.len() == 1 {
+        spans[run[0]].id.clone()
+    } else {
+        "${spans[run[0]].id}-${spans[run[run.len() - 1]].id}"
+    }
+}
+
+fn make_receipt(spans: Vec<Span>, run: Vec<u64>) -> str {
+    let kinds: Vec<str> = []
+    for j in run {
+        if !kinds.contains(spans[j].kind) {
+            kinds.push(spans[j].kind.clone())
+        }
+    }
+    kinds.sort()
+    let first = "(empty)"
+    for j in run {
+        if !spans[j].text.trim().is_empty() {
+            first = preview(spans[j].text)
+            break
+        }
+    }
+    "[[${run_range(spans, run)} tombstoned · ${run.len()} span(s) · ${std.text.join(kinds, ",")} · begins: ${first}]]"
+}
+
+fn tombstone_obj(spans: Vec<Span>, run: Vec<u64>, receipt: str) -> std.json.Value {
+    let o = std.json.object()
+    o.push("range", str_value(run_range(spans, run)))
+    o.push("receipt", str_value(receipt))
+    o.finish()
+}
+
+pub fn run(input: str) -> str fails { BadInput, std.json.Bad } {
+    let root = std.json.decode<std.json.Value>(input)?
+    let budget = as_u64(field(root, "budget_tokens")?)?
+    let tail_keep = match opt_field(root, "tail_keep") {
+        .Some(v) => as_u64(v)?,
+        .None => 4,
+    }
+    let highlight = match opt_field(root, "highlight_text") {
+        .Some(v) => as_str(v)?,
+        .None => "",
+    }
+    let spans_v = field(root, "spans")?
+    let spans: Vec<Span> = []
+    match spans_v {
+        .List { items } => {
+            for i in 0..items.len() {
+                let sv = items[i].clone()
+                let text = match opt_field(sv.clone(), "text") {
+                    .Some(v) => as_str(v)?,
+                    .None => "",
+                }
+                let tokens = match opt_field(sv.clone(), "token_est") {
+                    .Some(v) => as_u64(v)?,
+                    .None => est_tokens(text),
+                }
+                spans.push(Span {
+                    idx: i,
+                    id: as_str(field(sv.clone(), "id")?)?,
+                    kind: match opt_field(sv.clone(), "kind") {
+                        .Some(v) => as_str(v)?,
+                        .None => "other",
+                    },
+                    text: text,
+                    tokens: tokens,
+                    rel: clamp01(as_f64(field(sv.clone(), "relevance")?)?),
+                    load: clamp01(as_f64(field(sv, "load_bearing")?)?),
+                    keep: false,
+                })
+            }
+        },
+        _ => fail .Bad,
+    }
+
+    let n = spans.len()
+    let tokens_before: u64 = 0
+    for sp in spans {
+        tokens_before = tokens_before + sp.tokens
+    }
+    let tail_start = if tail_keep >= n { 0 } else { n - tail_keep }
+    let header_tokens = est_tokens(highlight)
+    let tail_cost: u64 = header_tokens
+    for i in tail_start..n {
+        spans[i].keep = true
+        tail_cost = tail_cost + spans[i].tokens
+    }
+    let remaining: i64 = if budget > tail_cost { (budget - tail_cost).to_i64() } else { 0 }
+
+    let head: Vec<u64> = []
+    for i in 0..tail_start {
+        head.push(i)
+    }
+    head.sort_by { a, b =>
+        let ca = 0.65 * spans[a].rel + 0.35 * spans[a].load
+        let cb = 0.65 * spans[b].rel + 0.35 * spans[b].load
+        if cb > ca {
+            std.Ordering.Greater
+        } else if ca > cb {
+            std.Ordering.Less
+        } else if a < b {
+            std.Ordering.Less
+        } else if a > b {
+            std.Ordering.Greater
+        } else {
+            std.Ordering.Equal
+        }
+    }
+    for i in head {
+        let sp = spans[i].clone()
+        if sp.load >= 0.8 {
+            spans[i].keep = true
+            remaining = remaining - sp.tokens.to_i64()
+        } else if sp.tokens.to_i64() <= remaining {
+            spans[i].keep = true
+            remaining = remaining - sp.tokens.to_i64()
+        }
+    }
+
+    let body: Vec<str> = []
+    let tombstones: Vec<std.json.Value> = []
+    let dropped_ids: Vec<str> = []
+    let run: Vec<u64> = []
+    let tokens_after: u64 = header_tokens
+
+    for i in 0..n {
+        let sp = spans[i].clone()
+        if sp.keep && !sp.text.trim().is_empty() {
+            if run.len() > 0 {
+                let receipt = make_receipt(spans, run)
+                body.push(receipt.clone())
+                tombstones.push(tombstone_obj(spans, run, receipt))
+                for j in run {
+                    dropped_ids.push(spans[j].id.clone())
+                }
+                tokens_after = tokens_after + 12
+                run.clear()
+            }
+            body.push("[${sp.id} · ${sp.kind}]\n${sp.text}")
+            tokens_after = tokens_after + sp.tokens
+        } else if sp.keep {
+        } else {
+            run.push(i)
+        }
+    }
+    if run.len() > 0 {
+        let receipt = make_receipt(spans, run)
+        body.push(receipt.clone())
+        tombstones.push(tombstone_obj(spans, run, receipt))
+        for j in run {
+            dropped_ids.push(spans[j].id.clone())
+        }
+        tokens_after = tokens_after + 12
+        run.clear()
+    }
+
+    let kept: Vec<u64> = []
+    for i in 0..n {
+        if spans[i].keep {
+            kept.push(i)
+        }
+    }
+    kept.sort_by { a, b =>
+        let na = id_num(spans[a].id, a)
+        let nb = id_num(spans[b].id, b)
+        if na < nb {
+            std.Ordering.Less
+        } else if na > nb {
+            std.Ordering.Greater
+        } else {
+            std.Ordering.Equal
+        }
+    }
+    let kept_ids: Vec<str> = []
+    for i in kept {
+        kept_ids.push(spans[i].id.clone())
+    }
+
+    let decisions: Vec<std.json.Value> = []
+    for i in 0..n {
+        let o = std.json.object()
+        o.push("id", str_value(spans[i].id.clone()))
+        o.push("decision", str_value(if spans[i].keep { "keep" } else { "tombstone" }))
+        decisions.push(o.finish())
+    }
+
+    let sep = "========================================"
+    let text = "${highlight}\n${sep}\n${std.text.join(body, "\n\n")}"
+
+    let denom = if tokens_before < 1 { 1 } else { tokens_before }
+    let milli = (tokens_after * 1000 + denom / 2) / denom
+    let ratio_text = "${milli / 1000}.${pad3(milli % 1000)}"
+
+    let stats = std.json.object()
+    stats.push("spans", num_value(n))
+    stats.push("kept", num_value(kept_ids.len()))
+    stats.push("tombstone_runs", num_value(tombstones.len()))
+    stats.push("ratio", std.json.Value.Number { value: std.json.Number { text: ratio_text } })
+
+    let out = std.json.object()
+    out.push("kept_ids", str_list(kept_ids))
+    out.push("dropped_ids", str_list(dropped_ids))
+    out.push("tombstones", std.json.Value.List { items: tombstones.items })
+    out.push("decisions", std.json.Value.List { items: decisions.items })
+    out.push("tokens_before", num_value(tokens_before))
+    out.push("tokens_after", num_value(tokens_after))
+    out.push("stats", stats.finish())
+    out.push("text", str_value(text))
+    std.text.show(out.finish())
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } {
+    provide { std.sys.Host } {
+        try {
+            let a = std.os.args()
+            let input = if a.len() > 0 {
+                std.sys.Fs.read_text(a[0])?
+            } else {
+                let buf = std.bytes.Bytes.new()
+                while std.sys.Stdio.read_in(mut buf)? > 0 {}
+                buf.to_str()?
+            }
+            let out = run(input)?
+            std.sys.Stdio.write_out(out)?
+            std.sys.Stdio.write_out("\n")?
+            0
+        } catch {
+            BadInput.Bad => {
+                std.sys.Stdio.eprintln("{\"error\": \"bad input\"}")
+                1
+            },
+            std.json.Bad { .. } => {
+                std.sys.Stdio.eprintln("{\"error\": \"bad json\"}")
+                1
+            },
+            std.sys.IoError { .. } => {
+                std.sys.Stdio.eprintln("{\"error\": \"io\"}")
+                1
+            },
+            std.Malformed { .. } => {
+                std.sys.Stdio.eprintln("{\"error\": \"malformed utf8\"}")
+                1
+            },
+        }
+    }
+}
+
+test "pin survives tight budget" {
+    let r: Option<str> = try run("{\"budget_tokens\":50,\"tail_keep\":0,\"highlight_text\":\"h\",\"spans\":[{\"id\":\"s0\",\"kind\":\"user_turn\",\"text\":\"pinned constraint\",\"token_est\":90,\"relevance\":0.0,\"load_bearing\":0.9},{\"id\":\"s1\",\"kind\":\"tool\",\"text\":\"stale\",\"token_est\":90,\"relevance\":0.9,\"load_bearing\":0.0}]}")
+    assert r.is_some()
+    let out = r ?? ""
+    assert out.contains("\"kept_ids\":[\"s0\"]")
+    assert out.contains("tombstoned")
+}

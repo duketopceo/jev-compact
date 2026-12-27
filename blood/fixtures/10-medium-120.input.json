@@ -1,0 +1,966 @@
+{
+ "budget_tokens": 1500,
+ "highlight_text": "CURRENT WORK:\nIntent: medium",
+ "spans": [
+  {
+   "id": "s0",
+   "kind": "user_turn",
+   "text": "medium span 0 discussing module 0 and file src/mod0.py",
+   "relevance": 0.0,
+   "load_bearing": 0.0,
+   "token_est": 25
+  },
+  {
+   "id": "s1",
+   "kind": "assistant_text",
+   "text": "medium span 1 discussing module 1 and file src/mod1.py",
+   "relevance": 0.37,
+   "load_bearing": 0.53,
+   "token_est": 40
+  },
+  {
+   "id": "s2",
+   "kind": "tool",
+   "text": "medium span 2 discussing module 2 and file src/mod2.py",
+   "relevance": 0.74,
+   "load_bearing": 0.06,
+   "token_est": 55
+  },
+  {
+   "id": "s3",
+   "kind": "other",
+   "text": "medium span 3 discussing module 3 and file src/mod3.py",
+   "relevance": 0.11,
+   "load_bearing": 0.59,
+   "token_est": 70
+  },
+  {
+   "id": "s4",
+   "kind": "user_turn",
+   "text": "medium span 4 discussing module 4 and file src/mod4.py",
+   "relevance": 0.48,
+   "load_bearing": 0.12,
+   "token_est": 85
+  },
+  {
+   "id": "s5",
+   "kind": "assistant_text",
+   "text": "medium span 5 discussing module 5 and file src/mod5.py",
+   "relevance": 0.85,
+   "load_bearing": 0.65,
+   "token_est": 25
+  },
+  {
+   "id": "s6",
+   "kind": "tool",
+   "text": "medium span 6 discussing module 6 and file src/mod6.py",
+   "relevance": 0.22,
+   "load_bearing": 0.18,
+   "token_est": 40
+  },
+  {
+   "id": "s7",
+   "kind": "other",
+   "text": "medium span 7 discussing module 7 and file src/mod7.py",
+   "relevance": 0.59,
+   "load_bearing": 0.71,
+   "token_est": 55
+  },
+  {
+   "id": "s8",
+   "kind": "user_turn",
+   "text": "medium span 8 discussing module 8 and file src/mod8.py",
+   "relevance": 0.96,
+   "load_bearing": 0.24,
+   "token_est": 70
+  },
+  {
+   "id": "s9",
+   "kind": "assistant_text",
+   "text": "medium span 9 discussing module 0 and file src/mod0.py",
+   "relevance": 0.33,
+   "load_bearing": 0.77,
+   "token_est": 85
+  },
+  {
+   "id": "s10",
+   "kind": "tool",
+   "text": "medium span 10 discussing module 1 and file src/mod1.py",
+   "relevance": 0.7,
+   "load_bearing": 0.3,
+   "token_est": 25
+  },
+  {
+   "id": "s11",
+   "kind": "other",
+   "text": "medium span 11 discussing module 2 and file src/mod2.py",
+   "relevance": 0.07,
+   "load_bearing": 0.83,
+   "token_est": 40
+  },
+  {
+   "id": "s12",
+   "kind": "user_turn",
+   "text": "medium span 12 discussing module 3 and file src/mod3.py",
+   "relevance": 0.44,
+   "load_bearing": 0.36,
+   "token_est": 55
+  },
+  {
+   "id": "s13",
+   "kind": "assistant_text",
+   "text": "medium span 13 discussing module 4 and file src/mod4.py",
+   "relevance": 0.81,
+   "load_bearing": 0.89,
+   "token_est": 70
+  },
+  {
+   "id": "s14",
+   "kind": "tool",
+   "text": "medium span 14 discussing module 5 and file src/mod5.py",
+   "relevance": 0.18,
+   "load_bearing": 0.42,
+   "token_est": 85
+  },
+  {
+   "id": "s15",
+   "kind": "other",
+   "text": "medium span 15 discussing module 6 and file src/mod6.py",
+   "relevance": 0.55,
+   "load_bearing": 0.95,
+   "token_est": 25
+  },
+  {
+   "id": "s16",
+   "kind": "user_turn",
+   "text": "medium span 16 discussing module 7 and file src/mod7.py",
+   "relevance": 0.92,
+   "load_bearing": 0.48,
+   "token_est": 40
+  },
+  {
+   "id": "s17",
+   "kind": "assistant_text",
+   "text": "medium span 17 discussing module 8 and file src/mod8.py",
+   "relevance": 0.29,
+   "load_bearing": 0.01,
+   "token_est": 55
+  },
+  {
+   "id": "s18",
+   "kind": "tool",
+   "text": "medium span 18 discussing module 0 and file src/mod0.py",
+   "relevance": 0.66,
+   "load_bearing": 0.54,
+   "token_est": 70
+  },
+  {
+   "id": "s19",
+   "kind": "other",
+   "text": "medium span 19 discussing module 1 and file src/mod1.py",
+   "relevance": 0.03,
+   "load_bearing": 0.07,
+   "token_est": 85
+  },
+  {
+   "id": "s20",
+   "kind": "user_turn",
+   "text": "medium span 20 discussing module 2 and file src/mod2.py",
+   "relevance": 0.4,
+   "load_bearing": 0.6,
+   "token_est": 25
+  },
+  {
+   "id": "s21",
+   "kind": "assistant_text",
+   "text": "medium span 21 discussing module 3 and file src/mod3.py",
+   "relevance": 0.77,
+   "load_bearing": 0.13,
+   "token_est": 40
+  },
+  {
+   "id": "s22",
+   "kind": "tool",
+   "text": "medium span 22 discussing module 4 and file src/mod4.py",
+   "relevance": 0.14,
+   "load_bearing": 0.66,
+   "token_est": 55
+  },
+  {
+   "id": "s23",
+   "kind": "other",
+   "text": "medium span 23 discussing module 5 and file src/mod5.py",
+   "relevance": 0.51,
+   "load_bearing": 0.19,
+   "token_est": 70
+  },
+  {
+   "id": "s24",
+   "kind": "user_turn",
+   "text": "medium span 24 discussing module 6 and file src/mod6.py",
+   "relevance": 0.88,
+   "load_bearing": 0.72,
+   "token_est": 85
+  },
+  {
+   "id": "s25",
+   "kind": "assistant_text",
+   "text": "medium span 25 discussing module 7 and file src/mod7.py",
+   "relevance": 0.25,
+   "load_bearing": 0.25,
+   "token_est": 25
+  },
+  {
+   "id": "s26",
+   "kind": "tool",
+   "text": "medium span 26 discussing module 8 and file src/mod8.py",
+   "relevance": 0.62,
+   "load_bearing": 0.78,
+   "token_est": 40
+  },
+  {
+   "id": "s27",
+   "kind": "other",
+   "text": "medium span 27 discussing module 0 and file src/mod0.py",
+   "relevance": 0.99,
+   "load_bearing": 0.31,
+   "token_est": 55
+  },
+  {
+   "id": "s28",
+   "kind": "user_turn",
+   "text": "medium span 28 discussing module 1 and file src/mod1.py",
+   "relevance": 0.36,
+   "load_bearing": 0.84,
+   "token_est": 70
+  },
+  {
+   "id": "s29",
+   "kind": "assistant_text",
+   "text": "medium span 29 discussing module 2 and file src/mod2.py",
+   "relevance": 0.73,
+   "load_bearing": 0.37,
+   "token_est": 85
+  },
+  {
+   "id": "s30",
+   "kind": "tool",
+   "text": "medium span 30 discussing module 3 and file src/mod3.py",
+   "relevance": 0.1,
+   "load_bearing": 0.9,
+   "token_est": 25
+  },
+  {
+   "id": "s31",
+   "kind": "other",
+   "text": "medium span 31 discussing module 4 and file src/mod4.py",
+   "relevance": 0.47,
+   "load_bearing": 0.43,
+   "token_est": 40
+  },
+  {
+   "id": "s32",
+   "kind": "user_turn",
+   "text": "medium span 32 discussing module 5 and file src/mod5.py",
+   "relevance": 0.84,
+   "load_bearing": 0.96,
+   "token_est": 55
+  },
+  {
+   "id": "s33",
+   "kind": "assistant_text",
+   "text": "medium span 33 discussing module 6 and file src/mod6.py",
+   "relevance": 0.21,
+   "load_bearing": 0.49,
+   "token_est": 70
+  },
+  {
+   "id": "s34",
+   "kind": "tool",
+   "text": "medium span 34 discussing module 7 and file src/mod7.py",
+   "relevance": 0.58,
+   "load_bearing": 0.02,
+   "token_est": 85
+  },
+  {
+   "id": "s35",
+   "kind": "other",
+   "text": "medium span 35 discussing module 8 and file src/mod8.py",
+   "relevance": 0.95,
+   "load_bearing": 0.55,
+   "token_est": 25
+  },
+  {
+   "id": "s36",
+   "kind": "user_turn",
+   "text": "medium span 36 discussing module 0 and file src/mod0.py",
+   "relevance": 0.32,
+   "load_bearing": 0.08,
+   "token_est": 40
+  },
+  {
+   "id": "s37",
+   "kind": "assistant_text",
+   "text": "medium span 37 discussing module 1 and file src/mod1.py",
+   "relevance": 0.69,
+   "load_bearing": 0.61,
+   "token_est": 55
+  },
+  {
+   "id": "s38",
+   "kind": "tool",
+   "text": "medium span 38 discussing module 2 and file src/mod2.py",
+   "relevance": 0.06,
+   "load_bearing": 0.14,
+   "token_est": 70
+  },
+  {
+   "id": "s39",
+   "kind": "other",
+   "text": "medium span 39 discussing module 3 and file src/mod3.py",
+   "relevance": 0.43,
+   "load_bearing": 0.67,
+   "token_est": 85
+  },
+  {
+   "id": "s40",
+   "kind": "user_turn",
+   "text": "medium span 40 discussing module 4 and file src/mod4.py",
+   "relevance": 0.8,
+   "load_bearing": 0.2,
+   "token_est": 25
+  },
+  {
+   "id": "s41",
+   "kind": "assistant_text",
+   "text": "medium span 41 discussing module 5 and file src/mod5.py",
+   "relevance": 0.17,
+   "load_bearing": 0.73,
+   "token_est": 40
+  },
+  {
+   "id": "s42",
+   "kind": "tool",
+   "text": "medium span 42 discussing module 6 and file src/mod6.py",
+   "relevance": 0.54,
+   "load_bearing": 0.26,
+   "token_est": 55
+  },
+  {
+   "id": "s43",
+   "kind": "other",
+   "text": "medium span 43 discussing module 7 and file src/mod7.py",
+   "relevance": 0.91,
+   "load_bearing": 0.79,
+   "token_est": 70
+  },
+  {
+   "id": "s44",
+   "kind": "user_turn",
+   "text": "medium span 44 discussing module 8 and file src/mod8.py",
+   "relevance": 0.28,
+   "load_bearing": 0.32,
+   "token_est": 85
+  },
+  {
+   "id": "s45",
+   "kind": "assistant_text",
+   "text": "medium span 45 discussing module 0 and file src/mod0.py",
+   "relevance": 0.65,
+   "load_bearing": 0.85,
+   "token_est": 25
+  },
+  {
+   "id": "s46",
+   "kind": "tool",
+   "text": "medium span 46 discussing module 1 and file src/mod1.py",
+   "relevance": 0.02,
+   "load_bearing": 0.38,
+   "token_est": 40
+  },
+  {
+   "id": "s47",
+   "kind": "other",
+   "text": "medium span 47 discussing module 2 and file src/mod2.py",
+   "relevance": 0.39,
+   "load_bearing": 0.91,
+   "token_est": 55
+  },
+  {
+   "id": "s48",
+   "kind": "user_turn",
+   "text": "medium span 48 discussing module 3 and file src/mod3.py",
+   "relevance": 0.76,
+   "load_bearing": 0.44,
+   "token_est": 70
+  },
+  {
+   "id": "s49",
+   "kind": "assistant_text",
+   "text": "medium span 49 discussing module 4 and file src/mod4.py",
+   "relevance": 0.13,
+   "load_bearing": 0.97,
+   "token_est": 85
+  },
+  {
+   "id": "s50",
+   "kind": "tool",
+   "text": "medium span 50 discussing module 5 and file src/mod5.py",
+   "relevance": 0.5,
+   "load_bearing": 0.5,
+   "token_est": 25
+  },
+  {
+   "id": "s51",
+   "kind": "other",
+   "text": "medium span 51 discussing module 6 and file src/mod6.py",
+   "relevance": 0.87,
+   "load_bearing": 0.03,
+   "token_est": 40
+  },
+  {
+   "id": "s52",
+   "kind": "user_turn",
+   "text": "medium span 52 discussing module 7 and file src/mod7.py",
+   "relevance": 0.24,
+   "load_bearing": 0.56,
+   "token_est": 55
+  },
+  {
+   "id": "s53",
+   "kind": "assistant_text",
+   "text": "medium span 53 discussing module 8 and file src/mod8.py",
+   "relevance": 0.61,
+   "load_bearing": 0.09,
+   "token_est": 70
+  },
+  {
+   "id": "s54",
+   "kind": "tool",
+   "text": "medium span 54 discussing module 0 and file src/mod0.py",
+   "relevance": 0.98,
+   "load_bearing": 0.62,
+   "token_est": 85
+  },
+  {
+   "id": "s55",
+   "kind": "other",
+   "text": "medium span 55 discussing module 1 and file src/mod1.py",
+   "relevance": 0.35,
+   "load_bearing": 0.15,
+   "token_est": 25
+  },
+  {
+   "id": "s56",
+   "kind": "user_turn",
+   "text": "medium span 56 discussing module 2 and file src/mod2.py",
+   "relevance": 0.72,
+   "load_bearing": 0.68,
+   "token_est": 40
+  },
+  {
+   "id": "s57",
+   "kind": "assistant_text",
+   "text": "medium span 57 discussing module 3 and file src/mod3.py",
+   "relevance": 0.09,
+   "load_bearing": 0.21,
+   "token_est": 55
+  },
+  {
+   "id": "s58",
+   "kind": "tool",
+   "text": "medium span 58 discussing module 4 and file src/mod4.py",
+   "relevance": 0.46,
+   "load_bearing": 0.74,
+   "token_est": 70
+  },
+  {
+   "id": "s59",
+   "kind": "other",
+   "text": "medium span 59 discussing module 5 and file src/mod5.py",
+   "relevance": 0.83,
+   "load_bearing": 0.27,
+   "token_est": 85
+  },
+  {
+   "id": "s60",
+   "kind": "user_turn",
+   "text": "medium span 60 discussing module 6 and file src/mod6.py",
+   "relevance": 0.2,
+   "load_bearing": 0.8,
+   "token_est": 25
+  },
+  {
+   "id": "s61",
+   "kind": "assistant_text",
+   "text": "medium span 61 discussing module 7 and file src/mod7.py",
+   "relevance": 0.57,
+   "load_bearing": 0.33,
+   "token_est": 40
+  },
+  {
+   "id": "s62",
+   "kind": "tool",
+   "text": "medium span 62 discussing module 8 and file src/mod8.py",
+   "relevance": 0.94,
+   "load_bearing": 0.86,
+   "token_est": 55
+  },
+  {
+   "id": "s63",
+   "kind": "other",
+   "text": "medium span 63 discussing module 0 and file src/mod0.py",
+   "relevance": 0.31,
+   "load_bearing": 0.39,
+   "token_est": 70
+  },
+  {
+   "id": "s64",
+   "kind": "user_turn",
+   "text": "medium span 64 discussing module 1 and file src/mod1.py",
+   "relevance": 0.68,
+   "load_bearing": 0.92,
+   "token_est": 85
+  },
+  {
+   "id": "s65",
+   "kind": "assistant_text",
+   "text": "medium span 65 discussing module 2 and file src/mod2.py",
+   "relevance": 0.05,
+   "load_bearing": 0.45,
+   "token_est": 25
+  },
+  {
+   "id": "s66",
+   "kind": "tool",
+   "text": "medium span 66 discussing module 3 and file src/mod3.py",
+   "relevance": 0.42,
+   "load_bearing": 0.98,
+   "token_est": 40
+  },
+  {
+   "id": "s67",
+   "kind": "other",
+   "text": "medium span 67 discussing module 4 and file src/mod4.py",
+   "relevance": 0.79,
+   "load_bearing": 0.51,
+   "token_est": 55
+  },
+  {
+   "id": "s68",
+   "kind": "user_turn",
+   "text": "medium span 68 discussing module 5 and file src/mod5.py",
+   "relevance": 0.16,
+   "load_bearing": 0.04,
+   "token_est": 70
+  },
+  {
+   "id": "s69",
+   "kind": "assistant_text",
+   "text": "medium span 69 discussing module 6 and file src/mod6.py",
+   "relevance": 0.53,
+   "load_bearing": 0.57,
+   "token_est": 85
+  },
+  {
+   "id": "s70",
+   "kind": "tool",
+   "text": "medium span 70 discussing module 7 and file src/mod7.py",
+   "relevance": 0.9,
+   "load_bearing": 0.1,
+   "token_est": 25
+  },
+  {
+   "id": "s71",
+   "kind": "other",
+   "text": "medium span 71 discussing module 8 and file src/mod8.py",
+   "relevance": 0.27,
+   "load_bearing": 0.63,
+   "token_est": 40
+  },
+  {
+   "id": "s72",
+   "kind": "user_turn",
+   "text": "medium span 72 discussing module 0 and file src/mod0.py",
+   "relevance": 0.64,
+   "load_bearing": 0.16,
+   "token_est": 55
+  },
+  {
+   "id": "s73",
+   "kind": "assistant_text",
+   "text": "medium span 73 discussing module 1 and file src/mod1.py",
+   "relevance": 0.01,
+   "load_bearing": 0.69,
+   "token_est": 70
+  },
+  {
+   "id": "s74",
+   "kind": "tool",
+   "text": "medium span 74 discussing module 2 and file src/mod2.py",
+   "relevance": 0.38,
+   "load_bearing": 0.22,
+   "token_est": 85
+  },
+  {
+   "id": "s75",
+   "kind": "other",
+   "text": "medium span 75 discussing module 3 and file src/mod3.py",
+   "relevance": 0.75,
+   "load_bearing": 0.75,
+   "token_est": 25
+  },
+  {
+   "id": "s76",
+   "kind": "user_turn",
+   "text": "medium span 76 discussing module 4 and file src/mod4.py",
+   "relevance": 0.12,
+   "load_bearing": 0.28,
+   "token_est": 40
+  },
+  {
+   "id": "s77",
+   "kind": "assistant_text",
+   "text": "medium span 77 discussing module 5 and file src/mod5.py",
+   "relevance": 0.49,
+   "load_bearing": 0.81,
+   "token_est": 55
+  },
+  {
+   "id": "s78",
+   "kind": "tool",
+   "text": "medium span 78 discussing module 6 and file src/mod6.py",
+   "relevance": 0.86,
+   "load_bearing": 0.34,
+   "token_est": 70
+  },
+  {
+   "id": "s79",
+   "kind": "other",
+   "text": "medium span 79 discussing module 7 and file src/mod7.py",
+   "relevance": 0.23,
+   "load_bearing": 0.87,
+   "token_est": 85
+  },
+  {
+   "id": "s80",
+   "kind": "user_turn",
+   "text": "medium span 80 discussing module 8 and file src/mod8.py",
+   "relevance": 0.6,
+   "load_bearing": 0.4,
+   "token_est": 25
+  },
+  {
+   "id": "s81",
+   "kind": "assistant_text",
+   "text": "medium span 81 discussing module 0 and file src/mod0.py",
+   "relevance": 0.97,
+   "load_bearing": 0.93,
+   "token_est": 40
+  },
+  {
+   "id": "s82",
+   "kind": "tool",
+   "text": "medium span 82 discussing module 1 and file src/mod1.py",
+   "relevance": 0.34,
+   "load_bearing": 0.46,
+   "token_est": 55
+  },
+  {
+   "id": "s83",
+   "kind": "other",
+   "text": "medium span 83 discussing module 2 and file src/mod2.py",
+   "relevance": 0.71,
+   "load_bearing": 0.99,
+   "token_est": 70
+  },
+  {
+   "id": "s84",
+   "kind": "user_turn",
+   "text": "medium span 84 discussing module 3 and file src/mod3.py",
+   "relevance": 0.08,
+   "load_bearing": 0.52,
+   "token_est": 85
+  },
+  {
+   "id": "s85",
+   "kind": "assistant_text",
+   "text": "medium span 85 discussing module 4 and file src/mod4.py",
+   "relevance": 0.45,
+   "load_bearing": 0.05,
+   "token_est": 25
+  },
+  {
+   "id": "s86",
+   "kind": "tool",
+   "text": "medium span 86 discussing module 5 and file src/mod5.py",
+   "relevance": 0.82,
+   "load_bearing": 0.58,
+   "token_est": 40
+  },
+  {
+   "id": "s87",
+   "kind": "other",
+   "text": "medium span 87 discussing module 6 and file src/mod6.py",
+   "relevance": 0.19,
+   "load_bearing": 0.11,
+   "token_est": 55
+  },
+  {
+   "id": "s88",
+   "kind": "user_turn",
+   "text": "medium span 88 discussing module 7 and file src/mod7.py",
+   "relevance": 0.56,
+   "load_bearing": 0.64,
+   "token_est": 70
+  },
+  {
+   "id": "s89",
+   "kind": "assistant_text",
+   "text": "medium span 89 discussing module 8 and file src/mod8.py",
+   "relevance": 0.93,
+   "load_bearing": 0.17,
+   "token_est": 85
+  },
+  {
+   "id": "s90",
+   "kind": "tool",
+   "text": "medium span 90 discussing module 0 and file src/mod0.py",
+   "relevance": 0.3,
+   "load_bearing": 0.7,
+   "token_est": 25
+  },
+  {
+   "id": "s91",
+   "kind": "other",
+   "text": "medium span 91 discussing module 1 and file src/mod1.py",
+   "relevance": 0.67,
+   "load_bearing": 0.23,
+   "token_est": 40
+  },
+  {
+   "id": "s92",
+   "kind": "user_turn",
+   "text": "medium span 92 discussing module 2 and file src/mod2.py",
+   "relevance": 0.04,
+   "load_bearing": 0.76,
+   "token_est": 55
+  },
+  {
+   "id": "s93",
+   "kind": "assistant_text",
+   "text": "medium span 93 discussing module 3 and file src/mod3.py",
+   "relevance": 0.41,
+   "load_bearing": 0.29,
+   "token_est": 70
+  },
+  {
+   "id": "s94",
+   "kind": "tool",
+   "text": "medium span 94 discussing module 4 and file src/mod4.py",
+   "relevance": 0.78,
+   "load_bearing": 0.82,
+   "token_est": 85
+  },
+  {
+   "id": "s95",
+   "kind": "other",
+   "text": "medium span 95 discussing module 5 and file src/mod5.py",
+   "relevance": 0.15,
+   "load_bearing": 0.35,
+   "token_est": 25
+  },
+  {
+   "id": "s96",
+   "kind": "user_turn",
+   "text": "medium span 96 discussing module 6 and file src/mod6.py",
+   "relevance": 0.52,
+   "load_bearing": 0.88,
+   "token_est": 40
+  },
+  {
+   "id": "s97",
+   "kind": "assistant_text",
+   "text": "medium span 97 discussing module 7 and file src/mod7.py",
+   "relevance": 0.89,
+   "load_bearing": 0.41,
+   "token_est": 55
+  },
+  {
+   "id": "s98",
+   "kind": "tool",
+   "text": "medium span 98 discussing module 8 and file src/mod8.py",
+   "relevance": 0.26,
+   "load_bearing": 0.94,
+   "token_est": 70
+  },
+  {
+   "id": "s99",
+   "kind": "other",
+   "text": "medium span 99 discussing module 0 and file src/mod0.py",
+   "relevance": 0.63,
+   "load_bearing": 0.47,
+   "token_est": 85
+  },
+  {
+   "id": "s100",
+   "kind": "user_turn",
+   "text": "medium span 100 discussing module 1 and file src/mod1.py",
+   "relevance": 0.0,
+   "load_bearing": 0.0,
+   "token_est": 25
+  },
+  {
+   "id": "s101",
+   "kind": "assistant_text",
+   "text": "medium span 101 discussing module 2 and file src/mod2.py",
+   "relevance": 0.37,
+   "load_bearing": 0.53,
+   "token_est": 40
+  },
+  {
+   "id": "s102",
+   "kind": "tool",
+   "text": "medium span 102 discussing module 3 and file src/mod3.py",
+   "relevance": 0.74,
+   "load_bearing": 0.06,
+   "token_est": 55
+  },
+  {
+   "id": "s103",
+   "kind": "other",
+   "text": "medium span 103 discussing module 4 and file src/mod4.py",
+   "relevance": 0.11,
+   "load_bearing": 0.59,
+   "token_est": 70
+  },
+  {
+   "id": "s104",
+   "kind": "user_turn",
+   "text": "medium span 104 discussing module 5 and file src/mod5.py",
+   "relevance": 0.48,
+   "load_bearing": 0.12,
+   "token_est": 85
+  },
+  {
+   "id": "s105",
+   "kind": "assistant_text",
+   "text": "medium span 105 discussing module 6 and file src/mod6.py",
+   "relevance": 0.85,
+   "load_bearing": 0.65,
+   "token_est": 25
+  },
+  {
+   "id": "s106",
+   "kind": "tool",
+   "text": "medium span 106 discussing module 7 and file src/mod7.py",
+   "relevance": 0.22,
+   "load_bearing": 0.18,
+   "token_est": 40
+  },
+  {
+   "id": "s107",
+   "kind": "other",
+   "text": "medium span 107 discussing module 8 and file src/mod8.py",
+   "relevance": 0.59,
+   "load_bearing": 0.71,
+   "token_est": 55
+  },
+  {
+   "id": "s108",
+   "kind": "user_turn",
+   "text": "medium span 108 discussing module 0 and file src/mod0.py",
+   "relevance": 0.96,
+   "load_bearing": 0.24,
+   "token_est": 70
+  },
+  {
+   "id": "s109",
+   "kind": "assistant_text",
+   "text": "medium span 109 discussing module 1 and file src/mod1.py",
+   "relevance": 0.33,
+   "load_bearing": 0.77,
+   "token_est": 85
+  },
+  {
+   "id": "s110",
+   "kind": "tool",
+   "text": "medium span 110 discussing module 2 and file src/mod2.py",
+   "relevance": 0.7,
+   "load_bearing": 0.3,
+   "token_est": 25
+  },
+  {
+   "id": "s111",
+   "kind": "other",
+   "text": "medium span 111 discussing module 3 and file src/mod3.py",
+   "relevance": 0.07,
+   "load_bearing": 0.83,
+   "token_est": 40
+  },
+  {
+   "id": "s112",
+   "kind": "user_turn",
+   "text": "medium span 112 discussing module 4 and file src/mod4.py",
+   "relevance": 0.44,
+   "load_bearing": 0.36,
+   "token_est": 55
+  },
+  {
+   "id": "s113",
+   "kind": "assistant_text",
+   "text": "medium span 113 discussing module 5 and file src/mod5.py",
+   "relevance": 0.81,
+   "load_bearing": 0.89,
+   "token_est": 70
+  },
+  {
+   "id": "s114",
+   "kind": "tool",
+   "text": "medium span 114 discussing module 6 and file src/mod6.py",
+   "relevance": 0.18,
+   "load_bearing": 0.42,
+   "token_est": 85
+  },
+  {
+   "id": "s115",
+   "kind": "other",
+   "text": "medium span 115 discussing module 7 and file src/mod7.py",
+   "relevance": 0.55,
+   "load_bearing": 0.95,
+   "token_est": 25
+  },
+  {
+   "id": "s116",
+   "kind": "user_turn",
+   "text": "medium span 116 discussing module 8 and file src/mod8.py",
+   "relevance": 0.92,
+   "load_bearing": 0.48,
+   "token_est": 40
+  },
+  {
+   "id": "s117",
+   "kind": "assistant_text",
+   "text": "medium span 117 discussing module 0 and file src/mod0.py",
+   "relevance": 0.29,
+   "load_bearing": 0.01,
+   "token_est": 55
+  },
+  {
+   "id": "s118",
+   "kind": "tool",
+   "text": "medium span 118 discussing module 1 and file src/mod1.py",
+   "relevance": 0.66,
+   "load_bearing": 0.54,
+   "token_est": 70
+  },
+  {
+   "id": "s119",
+   "kind": "other",
+   "text": "medium span 119 discussing module 2 and file src/mod2.py",
+   "relevance": 0.03,
+   "load_bearing": 0.07,
+   "token_est": 85
+  }
+ ]
+}

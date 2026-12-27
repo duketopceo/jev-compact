@@ -1,0 +1,10 @@
+# Synthetic secret fixtures live in tests; they must never look like leaks.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic secret fixtures in shell tests"
+paths = [
+  '''shell/tests/test_indexing\.py''',
+  '''shell/tests/test_shell\.py''',
+]

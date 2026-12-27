@@ -28,20 +28,19 @@ compaction, inject the result after.
    overwrite it wholesale (other tools like numbat register hooks
    there).
 
-3. Optional: set `TYPESAFE_API_KEY` or `OPENROUTER_API_KEY` in the
-   environment for Jev scoring; without keys the offline heuristic
-   scorer runs.
+3. Optional: set `OPENROUTER_API_KEY` for model scoring; without a key
+   the offline heuristic scorer runs.
 
 ## How it works
 
 - `PreCompact` (`manual|auto`): runs `jev_compact compact` on the
   rollout transcript Codex passes via `transcript_path`, writing
-  `<cwd>/.jev-compact/out.md` + the span store.
+  `<cwd>/.jev-compact/out.md` + `tombstones.db`.
 - `SessionStart` (`compact`): emits `additionalContext` containing the
   retained spans, the moving highlight, and tombstone receipts.
-- Tombstoned content restores through the `jev-compact-restore` MCP
-  server (`src/jev_compact/mcp/restore_server.py`) — register it in
-  `~/.codex/config.toml` as an MCP server for on-demand rehydration.
+- Tombstoned content restores through the `keep-receipts mcp serve --store
+  PATH` MCP server — register it in `~/.codex/config.toml` as an MCP server
+  for on-demand rehydration.
 
 ## Verified against
 

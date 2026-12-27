@@ -1,0 +1,101 @@
+{
+ "kept_ids": [
+  "s2",
+  "s6",
+  "s9",
+  "s10",
+  "s11",
+  "s12",
+  "s13"
+ ],
+ "dropped_ids": [
+  "s0",
+  "s1",
+  "s3",
+  "s4",
+  "s5",
+  "s7",
+  "s8"
+ ],
+ "tombstones": [
+  {
+   "range": "s0-s1",
+   "receipt": "[[s0-s1 tombstoned · 2 span(s) · assistant_text,tool · begins: span 0 filler text about topic 0 span 0 filler text about topic 0 span 0 filler ]]"
+  },
+  {
+   "range": "s3-s5",
+   "receipt": "[[s3-s5 tombstoned · 3 span(s) · assistant_text,tool · begins: span 3 filler text about topic 3 span 3 filler text about topic 3 span 3 filler ]]"
+  },
+  {
+   "range": "s7-s8",
+   "receipt": "[[s7-s8 tombstoned · 2 span(s) · assistant_text · begins: span 7 filler text about topic 3 span 7 filler text about topic 3 span 7 filler ]]"
+  }
+ ],
+ "decisions": [
+  {
+   "id": "s0",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s1",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s2",
+   "decision": "keep"
+  },
+  {
+   "id": "s3",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s4",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s5",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s6",
+   "decision": "keep"
+  },
+  {
+   "id": "s7",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s8",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s9",
+   "decision": "keep"
+  },
+  {
+   "id": "s10",
+   "decision": "keep"
+  },
+  {
+   "id": "s11",
+   "decision": "keep"
+  },
+  {
+   "id": "s12",
+   "decision": "keep"
+  },
+  {
+   "id": "s13",
+   "decision": "keep"
+  }
+ ],
+ "tokens_before": 560,
+ "tokens_after": 323,
+ "stats": {
+  "spans": 14,
+  "kept": 7,
+  "tombstone_runs": 3,
+  "ratio": 0.577
+ },
+ "text": "CURRENT WORK:\nIntent: ship fix\n========================================\n[[s0-s1 tombstoned · 2 span(s) · assistant_text,tool · begins: span 0 filler text about topic 0 span 0 filler text about topic 0 span 0 filler ]]\n\n[s2 · user_turn]\nConstraint: never use the staging database, decided earlier.\n\n[[s3-s5 tombstoned · 3 span(s) · assistant_text,tool · begins: span 3 filler text about topic 3 span 3 filler text about topic 3 span 3 filler ]]\n\n[s6 · tool]\nspan 6 filler text about topic 2 span 6 filler text about topic 2 span 6 filler text about topic 2 \n\n[[s7-s8 tombstoned · 2 span(s) · assistant_text · begins: span 7 filler text about topic 3 span 7 filler text about topic 3 span 7 filler ]]\n\n[s9 · assistant_text]\nThe fix: pin the version in config/app.toml line 12.\n\n[s10 · assistant_text]\nspan 10 filler text about topic 2 span 10 filler text about topic 2 span 10 filler text about topic 2 \n\n[s11 · assistant_text]\nspan 11 filler text about topic 3 span 11 filler text about topic 3 span 11 filler text about topic 3 \n\n[s12 · tool]\nspan 12 filler text about topic 0 span 12 filler text about topic 0 span 12 filler text about topic 0 \n\n[s13 · assistant_text]\nspan 13 filler text about topic 1 span 13 filler text about topic 1 span 13 filler text about topic 1 "
+}

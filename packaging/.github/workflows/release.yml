@@ -1,0 +1,190 @@
+# STAGED DRAFT. Not activated: this file lives under packaging/ in the
+# staging tree. To use it, copy to .github/workflows/release.yml at the
+# root of the duketopceo/jev-compact repository. No release has been cut
+# from it. TODOs below are real blockers, not decoration: Blood platform
+# support and its installer story per OS/arch are unverified, and the
+# Python shell layout in the release repo must be confirmed.
+#
+# Release contract (mise github: backend + aqua both depend on it):
+#   tag:     v<major>.<minor>.<patch>   (semver; mise strips the v)
+#   assets:  jev-compact-<version>-<os>-<arch>.tar.gz   (linux, macos)
+#            jev-compact-<version>-windows-<arch>.zip
+#            os in {linux, macos, windows}, arch in {x86_64, arm64}
+#            Names start with the repo name and carry OS/arch tokens so
+#            mise asset autodetection picks correctly with no options.
+#   archive root: jev-compact (wrapper, .cmd on windows),
+#                 jev-compact-core (Blood binary, .exe on windows),
+#                 python/jev_compact/ (Python shell source),
+#                 README.md, LICENSE
+#   checksums: SHA256SUMS covering every archive, same release.
+name: release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+  # TODO: id-token/attestations write if build provenance attestation is
+  # added; mise checks GitHub artifact attestations when present.
+
+env:
+  # Pin Blood everywhere; pre-alpha, no backward compatibility pre-1.0.
+  BLOOD_VERSION: "0.0.23"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            arch: x86_64
+            runner: ubuntu-24.04
+            archive: tar.gz
+          - os: linux
+            arch: arm64
+            runner: ubuntu-24.04-arm
+            archive: tar.gz
+          - os: macos
+            arch: arm64
+            runner: macos-14
+            archive: tar.gz
+          # TODO: verify an Intel macOS runner label still exists at
+          # release time (macos-13 was being retired); drop this leg
+          # rather than ship an untested cross-build.
+          - os: macos
+            arch: x86_64
+            runner: macos-13
+            archive: tar.gz
+          - os: windows
+            arch: x86_64
+            runner: windows-2022
+            archive: zip
+          # TODO: verify windows arm64 runner label and Blood support
+          # before enabling; placeholder leg, may need removal.
+          - os: windows
+            arch: arm64
+            runner: windows-11-arm
+            archive: zip
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        shell: bash
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      # TODO(blocker): install Blood ${BLOOD_VERSION} on this runner.
+      # Needs, per platform: official installer or release asset URL,
+      # checksum/signature verification pinned in this file, and proof
+      # Blood builds compact_core on macOS/Windows/arm64 at all. Do not
+      # pipe an unpinned installer script into sh in a release job.
+      # Until then this step fails loudly instead of faking a build.
+      - name: Install Blood (TODO)
+        shell: bash
+        run: |
+          echo "TODO: pinned, checksum-verified Blood ${BLOOD_VERSION} install for ${{ matrix.os }}/${{ matrix.arch }}" >&2
+          exit 1
+
+      # TODO: confirm the compact_core path in the release repo layout
+      # (staging tree has compact_core/package.blood + main.blood).
+      - name: Build compact-core
+        shell: bash
+        run: |
+          cd compact_core
+          blood test
+          blood build --release -o "../jev-compact-core${{ matrix.os == 'windows' && '.exe' || '' }}"
+
+      # TODO: smoke-test the binary before packaging (known interface:
+      # pre-scored spans JSON in via file arg or stdin, decisions JSON
+      # out; malformed input exits 1 with nothing on stdout). Needs a
+      # fixture committed in the release repo. Do not invent a --help
+      # flag; the core may not have one.
+
+      - name: Stage archive contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="stage/jev-compact-${VERSION}-${{ matrix.os }}-${{ matrix.arch }}"
+          mkdir -p "$stage/python"
+          cp "jev-compact-core${{ matrix.os == 'windows' && '.exe' || '' }}" "$stage/"
+          # TODO: confirm Python shell source path (staging clone layout
+          # was src/jev_compact/). The shell owns keys, network,
+          # redaction, scoring, and the MCP restore server; the Blood
+          # binary never sees an API key.
+          cp -R src/jev_compact "$stage/python/"
+          cp README.md LICENSE "$stage/"
+          if [ "${{ matrix.os }}" = "windows" ]; then
+            printf '@echo off\r\npython "%%~dp0python\\jev_compact\\__main__.py" %%*\r\n' > "$stage/jev-compact.cmd"
+          else
+            cat > "$stage/jev-compact" <<'EOF'
+          #!/bin/sh
+          # jev-compact wrapper: Python shell entry point.
+          # TODO: confirm __main__ exists and the shell finds
+          # jev-compact-core beside this script. Requires python3.
+          dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+          exec python3 "$dir/python/jev_compact/__main__.py" "$@"
+          EOF
+            chmod +x "$stage/jev-compact" "$stage/jev-compact-core"
+          fi
+          echo "STAGE=$stage" >> "$GITHUB_ENV"
+
+      # Executable at archive root (no leading directory) so mise and
+      # aqua find it without strip_components/files.src guessing.
+      - name: Pack archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="jev-compact-${VERSION}-${{ matrix.os }}-${{ matrix.arch }}"
+          mkdir -p dist
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            (cd "$STAGE" && 7z a -tzip "../../dist/${name}.zip" . >/dev/null)
+          else
+            tar -czf "dist/${name}.tar.gz" -C "$STAGE" .
+          fi
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jev-compact-${{ matrix.os }}-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum jev-compact-* > SHA256SUMS
+          cat SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+      # TODO: actions/attest-build-provenance over dist/* once the
+      # permissions above are granted; mise verifies attestations on
+      # public GitHub when a release carries them.
+
+      - name: Create GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # TODO: release notes source (CHANGELOG.md section for the tag)
+          # and prerelease flag policy for 0.x. Draft first, publish by
+          # hand, until the pipeline has one clean end-to-end run.
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "jev-compact $GITHUB_REF_NAME" \
+            --draft \
+            --notes "Staged pipeline draft. Blood ${BLOOD_VERSION} core plus Python shell. See SHA256SUMS."

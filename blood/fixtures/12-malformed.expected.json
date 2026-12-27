@@ -1,0 +1,4 @@
+{
+ "error": true,
+ "note": "missing load_bearing, relevance not a number; must exit nonzero, no partial output"
+}

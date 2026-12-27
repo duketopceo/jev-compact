@@ -15,7 +15,7 @@ Every adapter must do three things:
 2. **Inject output** — place the emitted retention block (highlight +
    kept spans + tombstones) into the post-compaction context via whatever
    surface the harness offers.
-3. **Expose restore** — register `mcp/restore_server.py` as an MCP server
+3. **Expose restore** — register `mcp_restore (serve via keep-receipts mcp serve --store PATH)` as an MCP server
    so tombstoned spans stay rehydratable.
 
 ## Harness matrix

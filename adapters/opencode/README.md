@@ -23,8 +23,8 @@ paraphrased away.
    pipx install /path/to/jev-compact        # or: uv tool install
    ```
 
-   Dev checkout alternative: set `JEV_PYTHONPATH=<repo>/src` in the
-   environment. (The plugin also falls back to `<repo>/src` when run
+   Dev checkout alternative: set `JEV_PYTHONPATH=<repo>` in the
+   environment. (The plugin also falls back to the repo root when run
    from inside the repo tree.)
 
 2. Drop the plugin into OpenCode's plugin dir:
@@ -34,8 +34,8 @@ paraphrased away.
          ~/.config/opencode/plugins/jev-compact.ts
    ```
 
-3. Optional: `TYPESAFE_API_KEY` or `OPENROUTER_API_KEY` for Jev scoring;
-   offline heuristic scorer runs without keys.
+3. Optional: `OPENROUTER_API_KEY` for model scoring; the offline heuristic
+   scorer runs without keys.
 
 ## How it works
 
@@ -44,9 +44,9 @@ paraphrased away.
 - Transcript: `ctx.client.session.messages({path:{id}})` — no reliance
   on on-disk storage layout, which varies across OpenCode versions.
 - Output: retention doc pushed to `output.context`; tombstoned spans
-  restore through the `jev-compact-restore` MCP server
-  (`src/jev_compact/mcp/restore_server.py`), registerable in
+  restore through `keep-receipts mcp serve --store PATH`, registerable in
   `opencode.json` under `mcp`.
+- Store: `<cwd>/.jev-compact/tombstones.db`.
 
 ## Verified against
 

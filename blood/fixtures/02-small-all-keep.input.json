@@ -1,0 +1,48 @@
+{
+ "budget_tokens": 500,
+ "highlight_text": "CURRENT WORK:\nIntent: fix parser",
+ "spans": [
+  {
+   "id": "s0",
+   "kind": "user_turn",
+   "text": "Please fix the parser bug in src/parse.py",
+   "relevance": 0.9,
+   "load_bearing": 0.5
+  },
+  {
+   "id": "s1",
+   "kind": "assistant_text",
+   "text": "Looking at the parser now.",
+   "relevance": 0.8,
+   "load_bearing": 0.2
+  },
+  {
+   "id": "s2",
+   "kind": "tool",
+   "text": "pytest: 3 failed, 41 passed",
+   "relevance": 0.7,
+   "load_bearing": 0.6
+  },
+  {
+   "id": "s3",
+   "kind": "assistant_text",
+   "text": "Root cause found in tokeniser.",
+   "relevance": 0.85,
+   "load_bearing": 0.4
+  },
+  {
+   "id": "s4",
+   "kind": "user_turn",
+   "text": "Ship it when green.",
+   "relevance": 0.9,
+   "load_bearing": 0.3
+  },
+  {
+   "id": "s5",
+   "kind": "assistant_text",
+   "text": "Done, all green.",
+   "relevance": 0.95,
+   "load_bearing": 0.1
+  }
+ ]
+}

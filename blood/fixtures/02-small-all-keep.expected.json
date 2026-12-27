@@ -1,0 +1,47 @@
+{
+ "kept_ids": [
+  "s0",
+  "s1",
+  "s2",
+  "s3",
+  "s4",
+  "s5"
+ ],
+ "dropped_ids": [],
+ "tombstones": [],
+ "decisions": [
+  {
+   "id": "s0",
+   "decision": "keep"
+  },
+  {
+   "id": "s1",
+   "decision": "keep"
+  },
+  {
+   "id": "s2",
+   "decision": "keep"
+  },
+  {
+   "id": "s3",
+   "decision": "keep"
+  },
+  {
+   "id": "s4",
+   "decision": "keep"
+  },
+  {
+   "id": "s5",
+   "decision": "keep"
+  }
+ ],
+ "tokens_before": 37,
+ "tokens_after": 45,
+ "stats": {
+  "spans": 6,
+  "kept": 6,
+  "tombstone_runs": 0,
+  "ratio": 1.216
+ },
+ "text": "CURRENT WORK:\nIntent: fix parser\n========================================\n[s0 · user_turn]\nPlease fix the parser bug in src/parse.py\n\n[s1 · assistant_text]\nLooking at the parser now.\n\n[s2 · tool]\npytest: 3 failed, 41 passed\n\n[s3 · assistant_text]\nRoot cause found in tokeniser.\n\n[s4 · user_turn]\nShip it when green.\n\n[s5 · assistant_text]\nDone, all green."
+}

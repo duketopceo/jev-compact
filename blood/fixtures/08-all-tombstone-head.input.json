@@ -1,0 +1,70 @@
+{
+ "budget_tokens": 120,
+ "highlight_text": "CURRENT WORK:\nIntent: y",
+ "spans": [
+  {
+   "id": "s0",
+   "kind": "tool",
+   "text": "stale output 0 stale output 0 stale output 0 stale output 0 stale output 0 stale output 0 stale output 0 stale output 0 ",
+   "relevance": 0.1,
+   "load_bearing": 0.05,
+   "token_est": 60
+  },
+  {
+   "id": "s1",
+   "kind": "tool",
+   "text": "stale output 1 stale output 1 stale output 1 stale output 1 stale output 1 stale output 1 stale output 1 stale output 1 ",
+   "relevance": 0.1,
+   "load_bearing": 0.05,
+   "token_est": 60
+  },
+  {
+   "id": "s2",
+   "kind": "tool",
+   "text": "stale output 2 stale output 2 stale output 2 stale output 2 stale output 2 stale output 2 stale output 2 stale output 2 ",
+   "relevance": 0.1,
+   "load_bearing": 0.05,
+   "token_est": 60
+  },
+  {
+   "id": "s3",
+   "kind": "tool",
+   "text": "stale output 3 stale output 3 stale output 3 stale output 3 stale output 3 stale output 3 stale output 3 stale output 3 ",
+   "relevance": 0.1,
+   "load_bearing": 0.05,
+   "token_est": 60
+  },
+  {
+   "id": "s4",
+   "kind": "tool",
+   "text": "stale output 4 stale output 4 stale output 4 stale output 4 stale output 4 stale output 4 stale output 4 stale output 4 ",
+   "relevance": 0.1,
+   "load_bearing": 0.05,
+   "token_est": 60
+  },
+  {
+   "id": "s5",
+   "kind": "tool",
+   "text": "stale output 5 stale output 5 stale output 5 stale output 5 stale output 5 stale output 5 stale output 5 stale output 5 ",
+   "relevance": 0.1,
+   "load_bearing": 0.05,
+   "token_est": 60
+  },
+  {
+   "id": "s6",
+   "kind": "tool",
+   "text": "stale output 6 stale output 6 stale output 6 stale output 6 stale output 6 stale output 6 stale output 6 stale output 6 ",
+   "relevance": 0.1,
+   "load_bearing": 0.05,
+   "token_est": 60
+  },
+  {
+   "id": "s7",
+   "kind": "tool",
+   "text": "stale output 7 stale output 7 stale output 7 stale output 7 stale output 7 stale output 7 stale output 7 stale output 7 ",
+   "relevance": 0.1,
+   "load_bearing": 0.05,
+   "token_est": 60
+  }
+ ]
+}

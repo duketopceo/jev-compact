@@ -1,0 +1,747 @@
+{
+ "kept_ids": [
+  "s5",
+  "s8",
+  "s11",
+  "s13",
+  "s15",
+  "s16",
+  "s24",
+  "s27",
+  "s28",
+  "s30",
+  "s32",
+  "s35",
+  "s43",
+  "s45",
+  "s47",
+  "s49",
+  "s54",
+  "s60",
+  "s62",
+  "s64",
+  "s66",
+  "s75",
+  "s77",
+  "s79",
+  "s81",
+  "s83",
+  "s86",
+  "s94",
+  "s96",
+  "s97",
+  "s98",
+  "s105",
+  "s108",
+  "s111",
+  "s113",
+  "s115",
+  "s116",
+  "s117",
+  "s118",
+  "s119"
+ ],
+ "dropped_ids": [
+  "s0",
+  "s1",
+  "s2",
+  "s3",
+  "s4",
+  "s6",
+  "s7",
+  "s9",
+  "s10",
+  "s12",
+  "s14",
+  "s17",
+  "s18",
+  "s19",
+  "s20",
+  "s21",
+  "s22",
+  "s23",
+  "s25",
+  "s26",
+  "s29",
+  "s31",
+  "s33",
+  "s34",
+  "s36",
+  "s37",
+  "s38",
+  "s39",
+  "s40",
+  "s41",
+  "s42",
+  "s44",
+  "s46",
+  "s48",
+  "s50",
+  "s51",
+  "s52",
+  "s53",
+  "s55",
+  "s56",
+  "s57",
+  "s58",
+  "s59",
+  "s61",
+  "s63",
+  "s65",
+  "s67",
+  "s68",
+  "s69",
+  "s70",
+  "s71",
+  "s72",
+  "s73",
+  "s74",
+  "s76",
+  "s78",
+  "s80",
+  "s82",
+  "s84",
+  "s85",
+  "s87",
+  "s88",
+  "s89",
+  "s90",
+  "s91",
+  "s92",
+  "s93",
+  "s95",
+  "s99",
+  "s100",
+  "s101",
+  "s102",
+  "s103",
+  "s104",
+  "s106",
+  "s107",
+  "s109",
+  "s110",
+  "s112",
+  "s114"
+ ],
+ "tombstones": [
+  {
+   "range": "s0-s4",
+   "receipt": "[[s0-s4 tombstoned · 5 span(s) · assistant_text,other,tool,user_turn · begins: medium span 0 discussing module 0 and file src/mod0.py]]"
+  },
+  {
+   "range": "s6-s7",
+   "receipt": "[[s6-s7 tombstoned · 2 span(s) · other,tool · begins: medium span 6 discussing module 6 and file src/mod6.py]]"
+  },
+  {
+   "range": "s9-s10",
+   "receipt": "[[s9-s10 tombstoned · 2 span(s) · assistant_text,tool · begins: medium span 9 discussing module 0 and file src/mod0.py]]"
+  },
+  {
+   "range": "s12",
+   "receipt": "[[s12 tombstoned · 1 span(s) · user_turn · begins: medium span 12 discussing module 3 and file src/mod3.py]]"
+  },
+  {
+   "range": "s14",
+   "receipt": "[[s14 tombstoned · 1 span(s) · tool · begins: medium span 14 discussing module 5 and file src/mod5.py]]"
+  },
+  {
+   "range": "s17-s23",
+   "receipt": "[[s17-s23 tombstoned · 7 span(s) · assistant_text,other,tool,user_turn · begins: medium span 17 discussing module 8 and file src/mod8.py]]"
+  },
+  {
+   "range": "s25-s26",
+   "receipt": "[[s25-s26 tombstoned · 2 span(s) · assistant_text,tool · begins: medium span 25 discussing module 7 and file src/mod7.py]]"
+  },
+  {
+   "range": "s29",
+   "receipt": "[[s29 tombstoned · 1 span(s) · assistant_text · begins: medium span 29 discussing module 2 and file src/mod2.py]]"
+  },
+  {
+   "range": "s31",
+   "receipt": "[[s31 tombstoned · 1 span(s) · other · begins: medium span 31 discussing module 4 and file src/mod4.py]]"
+  },
+  {
+   "range": "s33-s34",
+   "receipt": "[[s33-s34 tombstoned · 2 span(s) · assistant_text,tool · begins: medium span 33 discussing module 6 and file src/mod6.py]]"
+  },
+  {
+   "range": "s36-s42",
+   "receipt": "[[s36-s42 tombstoned · 7 span(s) · assistant_text,other,tool,user_turn · begins: medium span 36 discussing module 0 and file src/mod0.py]]"
+  },
+  {
+   "range": "s44",
+   "receipt": "[[s44 tombstoned · 1 span(s) · user_turn · begins: medium span 44 discussing module 8 and file src/mod8.py]]"
+  },
+  {
+   "range": "s46",
+   "receipt": "[[s46 tombstoned · 1 span(s) · tool · begins: medium span 46 discussing module 1 and file src/mod1.py]]"
+  },
+  {
+   "range": "s48",
+   "receipt": "[[s48 tombstoned · 1 span(s) · user_turn · begins: medium span 48 discussing module 3 and file src/mod3.py]]"
+  },
+  {
+   "range": "s50-s53",
+   "receipt": "[[s50-s53 tombstoned · 4 span(s) · assistant_text,other,tool,user_turn · begins: medium span 50 discussing module 5 and file src/mod5.py]]"
+  },
+  {
+   "range": "s55-s59",
+   "receipt": "[[s55-s59 tombstoned · 5 span(s) · assistant_text,other,tool,user_turn · begins: medium span 55 discussing module 1 and file src/mod1.py]]"
+  },
+  {
+   "range": "s61",
+   "receipt": "[[s61 tombstoned · 1 span(s) · assistant_text · begins: medium span 61 discussing module 7 and file src/mod7.py]]"
+  },
+  {
+   "range": "s63",
+   "receipt": "[[s63 tombstoned · 1 span(s) · other · begins: medium span 63 discussing module 0 and file src/mod0.py]]"
+  },
+  {
+   "range": "s65",
+   "receipt": "[[s65 tombstoned · 1 span(s) · assistant_text · begins: medium span 65 discussing module 2 and file src/mod2.py]]"
+  },
+  {
+   "range": "s67-s74",
+   "receipt": "[[s67-s74 tombstoned · 8 span(s) · assistant_text,other,tool,user_turn · begins: medium span 67 discussing module 4 and file src/mod4.py]]"
+  },
+  {
+   "range": "s76",
+   "receipt": "[[s76 tombstoned · 1 span(s) · user_turn · begins: medium span 76 discussing module 4 and file src/mod4.py]]"
+  },
+  {
+   "range": "s78",
+   "receipt": "[[s78 tombstoned · 1 span(s) · tool · begins: medium span 78 discussing module 6 and file src/mod6.py]]"
+  },
+  {
+   "range": "s80",
+   "receipt": "[[s80 tombstoned · 1 span(s) · user_turn · begins: medium span 80 discussing module 8 and file src/mod8.py]]"
+  },
+  {
+   "range": "s82",
+   "receipt": "[[s82 tombstoned · 1 span(s) · tool · begins: medium span 82 discussing module 1 and file src/mod1.py]]"
+  },
+  {
+   "range": "s84-s85",
+   "receipt": "[[s84-s85 tombstoned · 2 span(s) · assistant_text,user_turn · begins: medium span 84 discussing module 3 and file src/mod3.py]]"
+  },
+  {
+   "range": "s87-s93",
+   "receipt": "[[s87-s93 tombstoned · 7 span(s) · assistant_text,other,tool,user_turn · begins: medium span 87 discussing module 6 and file src/mod6.py]]"
+  },
+  {
+   "range": "s95",
+   "receipt": "[[s95 tombstoned · 1 span(s) · other · begins: medium span 95 discussing module 5 and file src/mod5.py]]"
+  },
+  {
+   "range": "s99-s104",
+   "receipt": "[[s99-s104 tombstoned · 6 span(s) · assistant_text,other,tool,user_turn · begins: medium span 99 discussing module 0 and file src/mod0.py]]"
+  },
+  {
+   "range": "s106-s107",
+   "receipt": "[[s106-s107 tombstoned · 2 span(s) · other,tool · begins: medium span 106 discussing module 7 and file src/mod7.py]]"
+  },
+  {
+   "range": "s109-s110",
+   "receipt": "[[s109-s110 tombstoned · 2 span(s) · assistant_text,tool · begins: medium span 109 discussing module 1 and file src/mod1.py]]"
+  },
+  {
+   "range": "s112",
+   "receipt": "[[s112 tombstoned · 1 span(s) · user_turn · begins: medium span 112 discussing module 4 and file src/mod4.py]]"
+  },
+  {
+   "range": "s114",
+   "receipt": "[[s114 tombstoned · 1 span(s) · tool · begins: medium span 114 discussing module 6 and file src/mod6.py]]"
+  }
+ ],
+ "decisions": [
+  {
+   "id": "s0",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s1",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s2",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s3",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s4",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s5",
+   "decision": "keep"
+  },
+  {
+   "id": "s6",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s7",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s8",
+   "decision": "keep"
+  },
+  {
+   "id": "s9",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s10",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s11",
+   "decision": "keep"
+  },
+  {
+   "id": "s12",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s13",
+   "decision": "keep"
+  },
+  {
+   "id": "s14",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s15",
+   "decision": "keep"
+  },
+  {
+   "id": "s16",
+   "decision": "keep"
+  },
+  {
+   "id": "s17",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s18",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s19",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s20",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s21",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s22",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s23",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s24",
+   "decision": "keep"
+  },
+  {
+   "id": "s25",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s26",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s27",
+   "decision": "keep"
+  },
+  {
+   "id": "s28",
+   "decision": "keep"
+  },
+  {
+   "id": "s29",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s30",
+   "decision": "keep"
+  },
+  {
+   "id": "s31",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s32",
+   "decision": "keep"
+  },
+  {
+   "id": "s33",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s34",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s35",
+   "decision": "keep"
+  },
+  {
+   "id": "s36",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s37",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s38",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s39",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s40",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s41",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s42",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s43",
+   "decision": "keep"
+  },
+  {
+   "id": "s44",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s45",
+   "decision": "keep"
+  },
+  {
+   "id": "s46",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s47",
+   "decision": "keep"
+  },
+  {
+   "id": "s48",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s49",
+   "decision": "keep"
+  },
+  {
+   "id": "s50",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s51",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s52",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s53",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s54",
+   "decision": "keep"
+  },
+  {
+   "id": "s55",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s56",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s57",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s58",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s59",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s60",
+   "decision": "keep"
+  },
+  {
+   "id": "s61",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s62",
+   "decision": "keep"
+  },
+  {
+   "id": "s63",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s64",
+   "decision": "keep"
+  },
+  {
+   "id": "s65",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s66",
+   "decision": "keep"
+  },
+  {
+   "id": "s67",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s68",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s69",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s70",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s71",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s72",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s73",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s74",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s75",
+   "decision": "keep"
+  },
+  {
+   "id": "s76",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s77",
+   "decision": "keep"
+  },
+  {
+   "id": "s78",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s79",
+   "decision": "keep"
+  },
+  {
+   "id": "s80",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s81",
+   "decision": "keep"
+  },
+  {
+   "id": "s82",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s83",
+   "decision": "keep"
+  },
+  {
+   "id": "s84",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s85",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s86",
+   "decision": "keep"
+  },
+  {
+   "id": "s87",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s88",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s89",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s90",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s91",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s92",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s93",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s94",
+   "decision": "keep"
+  },
+  {
+   "id": "s95",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s96",
+   "decision": "keep"
+  },
+  {
+   "id": "s97",
+   "decision": "keep"
+  },
+  {
+   "id": "s98",
+   "decision": "keep"
+  },
+  {
+   "id": "s99",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s100",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s101",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s102",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s103",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s104",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s105",
+   "decision": "keep"
+  },
+  {
+   "id": "s106",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s107",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s108",
+   "decision": "keep"
+  },
+  {
+   "id": "s109",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s110",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s111",
+   "decision": "keep"
+  },
+  {
+   "id": "s112",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s113",
+   "decision": "keep"
+  },
+  {
+   "id": "s114",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s115",
+   "decision": "keep"
+  },
+  {
+   "id": "s116",
+   "decision": "keep"
+  },
+  {
+   "id": "s117",
+   "decision": "keep"
+  },
+  {
+   "id": "s118",
+   "decision": "keep"
+  },
+  {
+   "id": "s119",
+   "decision": "keep"
+  }
+ ],
+ "tokens_before": 6600,
+ "tokens_after": 2546,
+ "stats": {
+  "spans": 120,
+  "kept": 40,
+  "tombstone_runs": 32,
+  "ratio": 0.386
+ },
+ "text": "CURRENT WORK:\nIntent: medium\n========================================\n[[s0-s4 tombstoned · 5 span(s) · assistant_text,other,tool,user_turn · begins: medium span 0 discussing module 0 and file src/mod0.py]]\n\n[s5 · assistant_text]\nmedium span 5 discussing module 5 and file src/mod5.py\n\n[[s6-s7 tombstoned · 2 span(s) · other,tool · begins: medium span 6 discussing module 6 and file src/mod6.py]]\n\n[s8 · user_turn]\nmedium span 8 discussing module 8 and file src/mod8.py\n\n[[s9-s10 tombstoned · 2 span(s) · assistant_text,tool · begins: medium span 9 discussing module 0 and file src/mod0.py]]\n\n[s11 · other]\nmedium span 11 discussing module 2 and file src/mod2.py\n\n[[s12 tombstoned · 1 span(s) · user_turn · begins: medium span 12 discussing module 3 and file src/mod3.py]]\n\n[s13 · assistant_text]\nmedium span 13 discussing module 4 and file src/mod4.py\n\n[[s14 tombstoned · 1 span(s) · tool · begins: medium span 14 discussing module 5 and file src/mod5.py]]\n\n[s15 · other]\nmedium span 15 discussing module 6 and file src/mod6.py\n\n[s16 · user_turn]\nmedium span 16 discussing module 7 and file src/mod7.py\n\n[[s17-s23 tombstoned · 7 span(s) · assistant_text,other,tool,user_turn · begins: medium span 17 discussing module 8 and file src/mod8.py]]\n\n[s24 · user_turn]\nmedium span 24 discussing module 6 and file src/mod6.py\n\n[[s25-s26 tombstoned · 2 span(s) · assistant_text,tool · begins: medium span 25 discussing module 7 and file src/mod7.py]]\n\n[s27 · other]\nmedium span 27 discussing module 0 and file src/mod0.py\n\n[s28 · user_turn]\nmedium span 28 discussing module 1 and file src/mod1.py\n\n[[s29 tombstoned · 1 span(s) · assistant_text · begins: medium span 29 discussing module 2 and file src/mod2.py]]\n\n[s30 · tool]\nmedium span 30 discussing module 3 and file src/mod3.py\n\n[[s31 tombstoned · 1 span(s) · other · begins: medium span 31 discussing module 4 and file src/mod4.py]]\n\n[s32 · user_turn]\nmedium span 32 discussing module 5 and file src/mod5.py\n\n[[s33-s34 tombstoned · 2 span(s) · assistant_text,tool · begins: medium span 33 discussing module 6 and file src/mod6.py]]\n\n[s35 · other]\nmedium span 35 discussing module 8 and file src/mod8.py\n\n[[s36-s42 tombstoned · 7 span(s) · assistant_text,other,tool,user_turn · begins: medium span 36 discussing module 0 and file src/mod0.py]]\n\n[s43 · other]\nmedium span 43 discussing module 7 and file src/mod7.py\n\n[[s44 tombstoned · 1 span(s) · user_turn · begins: medium span 44 discussing module 8 and file src/mod8.py]]\n\n[s45 · assistant_text]\nmedium span 45 discussing module 0 and file src/mod0.py\n\n[[s46 tombstoned · 1 span(s) · tool · begins: medium span 46 discussing module 1 and file src/mod1.py]]\n\n[s47 · other]\nmedium span 47 discussing module 2 and file src/mod2.py\n\n[[s48 tombstoned · 1 span(s) · user_turn · begins: medium span 48 discussing module 3 and file src/mod3.py]]\n\n[s49 · assistant_text]\nmedium span 49 discussing module 4 and file src/mod4.py\n\n[[s50-s53 tombstoned · 4 span(s) · assistant_text,other,tool,user_turn · begins: medium span 50 discussing module 5 and file src/mod5.py]]\n\n[s54 · tool]\nmedium span 54 discussing module 0 and file src/mod0.py\n\n[[s55-s59 tombstoned · 5 span(s) · assistant_text,other,tool,user_turn · begins: medium span 55 discussing module 1 and file src/mod1.py]]\n\n[s60 · user_turn]\nmedium span 60 discussing module 6 and file src/mod6.py\n\n[[s61 tombstoned · 1 span(s) · assistant_text · begins: medium span 61 discussing module 7 and file src/mod7.py]]\n\n[s62 · tool]\nmedium span 62 discussing module 8 and file src/mod8.py\n\n[[s63 tombstoned · 1 span(s) · other · begins: medium span 63 discussing module 0 and file src/mod0.py]]\n\n[s64 · user_turn]\nmedium span 64 discussing module 1 and file src/mod1.py\n\n[[s65 tombstoned · 1 span(s) · assistant_text · begins: medium span 65 discussing module 2 and file src/mod2.py]]\n\n[s66 · tool]\nmedium span 66 discussing module 3 and file src/mod3.py\n\n[[s67-s74 tombstoned · 8 span(s) · assistant_text,other,tool,user_turn · begins: medium span 67 discussing module 4 and file src/mod4.py]]\n\n[s75 · other]\nmedium span 75 discussing module 3 and file src/mod3.py\n\n[[s76 tombstoned · 1 span(s) · user_turn · begins: medium span 76 discussing module 4 and file src/mod4.py]]\n\n[s77 · assistant_text]\nmedium span 77 discussing module 5 and file src/mod5.py\n\n[[s78 tombstoned · 1 span(s) · tool · begins: medium span 78 discussing module 6 and file src/mod6.py]]\n\n[s79 · other]\nmedium span 79 discussing module 7 and file src/mod7.py\n\n[[s80 tombstoned · 1 span(s) · user_turn · begins: medium span 80 discussing module 8 and file src/mod8.py]]\n\n[s81 · assistant_text]\nmedium span 81 discussing module 0 and file src/mod0.py\n\n[[s82 tombstoned · 1 span(s) · tool · begins: medium span 82 discussing module 1 and file src/mod1.py]]\n\n[s83 · other]\nmedium span 83 discussing module 2 and file src/mod2.py\n\n[[s84-s85 tombstoned · 2 span(s) · assistant_text,user_turn · begins: medium span 84 discussing module 3 and file src/mod3.py]]\n\n[s86 · tool]\nmedium span 86 discussing module 5 and file src/mod5.py\n\n[[s87-s93 tombstoned · 7 span(s) · assistant_text,other,tool,user_turn · begins: medium span 87 discussing module 6 and file src/mod6.py]]\n\n[s94 · tool]\nmedium span 94 discussing module 4 and file src/mod4.py\n\n[[s95 tombstoned · 1 span(s) · other · begins: medium span 95 discussing module 5 and file src/mod5.py]]\n\n[s96 · user_turn]\nmedium span 96 discussing module 6 and file src/mod6.py\n\n[s97 · assistant_text]\nmedium span 97 discussing module 7 and file src/mod7.py\n\n[s98 · tool]\nmedium span 98 discussing module 8 and file src/mod8.py\n\n[[s99-s104 tombstoned · 6 span(s) · assistant_text,other,tool,user_turn · begins: medium span 99 discussing module 0 and file src/mod0.py]]\n\n[s105 · assistant_text]\nmedium span 105 discussing module 6 and file src/mod6.py\n\n[[s106-s107 tombstoned · 2 span(s) · other,tool · begins: medium span 106 discussing module 7 and file src/mod7.py]]\n\n[s108 · user_turn]\nmedium span 108 discussing module 0 and file src/mod0.py\n\n[[s109-s110 tombstoned · 2 span(s) · assistant_text,tool · begins: medium span 109 discussing module 1 and file src/mod1.py]]\n\n[s111 · other]\nmedium span 111 discussing module 3 and file src/mod3.py\n\n[[s112 tombstoned · 1 span(s) · user_turn · begins: medium span 112 discussing module 4 and file src/mod4.py]]\n\n[s113 · assistant_text]\nmedium span 113 discussing module 5 and file src/mod5.py\n\n[[s114 tombstoned · 1 span(s) · tool · begins: medium span 114 discussing module 6 and file src/mod6.py]]\n\n[s115 · other]\nmedium span 115 discussing module 7 and file src/mod7.py\n\n[s116 · user_turn]\nmedium span 116 discussing module 8 and file src/mod8.py\n\n[s117 · assistant_text]\nmedium span 117 discussing module 0 and file src/mod0.py\n\n[s118 · tool]\nmedium span 118 discussing module 1 and file src/mod1.py\n\n[s119 · other]\nmedium span 119 discussing module 2 and file src/mod2.py"
+}

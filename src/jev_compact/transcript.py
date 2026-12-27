@@ -2,7 +2,9 @@
 
 Supported inputs:
   - Claude Code session transcripts (JSONL, `type`/`message` records)
-  - Codex rollout transcripts (JSONL, `type`/`payload` records)
+  - Codex rollout transcripts (JSONL or `.zst`-compressed JSONL,
+    `type`/`payload` records)
+  - Grok history JSONL (`type`/`content` records)
   - Generic NDJSON (`{"role": ..., "content"|"text": ...}` per line)
   - A JSON array of the same generic objects
 
@@ -13,17 +15,39 @@ Kinds: user_turn, assistant_text, tool_call, tool_result, system, other.
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any, Iterable
 
 MAX_EVENT_CHARS = 200_000  # bound any single event; spans stay scorable
 
 
+def _read_zstd(path: Path) -> str:
+    zstd = shutil.which("zstd")
+    if not zstd:
+        raise ValueError(f"cannot read {path}: zstd binary not found (install zstd)")
+    try:
+        proc = subprocess.run(
+            [zstd, "-dc", str(path)],
+            capture_output=True,
+            timeout=300,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError(f"cannot decompress {path}: {exc}") from exc
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise ValueError(f"cannot decompress {path}: {err[:200]}")
+    return proc.stdout.decode("utf-8", errors="replace")
+
+
 def load(path: Path) -> list[dict[str, Any]]:
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text = _read_zstd(path) if path.suffix == ".zst" else path.read_text(
+        encoding="utf-8", errors="replace"
+    )
     stripped = text.lstrip()
     if stripped.startswith("["):
-        return list(iter_generic(json.loads(text)))
+        return [e for e in iter_generic(json.loads(text)) if e["text"].strip()]
     events: list[dict[str, Any]] = []
     for line in text.splitlines():
         line = line.strip()
@@ -33,25 +57,83 @@ def load(path: Path) -> list[dict[str, Any]]:
             obj = json.loads(line)
         except json.JSONDecodeError:
             continue
-        events.extend(iter_record(obj))
+        events.extend(e for e in iter_record(obj) if e["text"].strip())
     return events
 
 
-def iter_record(obj: dict[str, Any]) -> Iterable[dict[str, Any]]:
-    if "type" in obj and "message" in obj:
+def iter_record(obj: Any) -> Iterable[dict[str, Any]]:
+    if not isinstance(obj, dict):
+        return
+    record_type = obj.get("type")
+    if record_type in ("user", "assistant") and isinstance(obj.get("message"), dict):
         yield from iter_claude_code(obj)
-    elif obj.get("type") == "response_item":
+    elif record_type == "response_item":
         yield from iter_codex(obj)
-    elif obj.get("type") in _CODEX_META_TYPES:
+    elif record_type in _CODEX_META_TYPES:
         return  # rollout metadata — noise, not conversation content
-    else:
+    elif _is_grok_record(obj):
+        yield from iter_grok(obj)
+    elif "role" in obj or "kind" in obj or "type" not in obj:
         yield from iter_generic([obj])
+    # Unknown typed records are harness metadata (Claude attachments,
+    # api-request debug blobs, queue operations, lifecycle events), not chat.
 
 
 _CODEX_META_TYPES = {
     "session_meta", "event_msg", "world_state", "turn_context",
     "compacted", "token_count",
 }
+
+_GROK_ROLES = {"user", "assistant", "system"}
+
+
+def _is_grok_record(obj: dict[str, Any]) -> bool:
+    record_type = obj.get("type")
+    if "message" in obj:
+        return False
+    if record_type == "reasoning":
+        return True
+    if "content" not in obj:
+        return False
+    return record_type in _GROK_ROLES or record_type == "tool_result"
+
+
+def _content_text(content: Any) -> str:
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict):
+                if block.get("type") == "tool_result":
+                    parts.append(_content_text(block.get("content")))
+                elif "text" in block:
+                    parts.append(str(block.get("text") or ""))
+        return "\n".join(part for part in parts if part)
+    if isinstance(content, dict):
+        if "text" in content:
+            return str(content.get("text") or "")
+        return json.dumps(content, ensure_ascii=False)
+    return str(content)
+
+
+def iter_grok(obj: dict[str, Any]) -> Iterable[dict[str, Any]]:
+    """Grok history JSONL: {type:"user"|"assistant"|"tool_result", content}."""
+    record_type = str(obj.get("type"))
+    text = _content_text(obj.get("content"))
+    if record_type == "tool_result":
+        if text.strip():
+            yield _ev("tool_result", text, obj.get("timestamp"))
+        return
+    if obj.get("tool_calls"):
+        tool_calls = json.dumps(obj["tool_calls"], ensure_ascii=False)
+        text = f"{text}\n{tool_calls}".strip()
+    if text.strip():
+        yield _ev(_kind(record_type), text, obj.get("timestamp"))
 
 
 def iter_codex(obj: dict[str, Any]) -> Iterable[dict[str, Any]]:
@@ -72,6 +154,12 @@ def iter_codex(obj: dict[str, Any]) -> Iterable[dict[str, Any]]:
     elif ptype == "function_call":
         name = p.get("name", "tool")
         yield _ev("tool_call", f"{name}: {p.get('arguments', '')}"[:MAX_EVENT_CHARS], ts, tool=name)
+    elif ptype == "custom_tool_call":
+        name = p.get("name", "tool")
+        raw_input = p.get("input", "")
+        if not isinstance(raw_input, str):
+            raw_input = json.dumps(raw_input, ensure_ascii=False)
+        yield _ev("tool_call", f"{name}: {raw_input}"[:MAX_EVENT_CHARS], ts, tool=name)
     elif ptype in ("function_call_output", "local_shell_call_output", "custom_tool_call_output"):
         out = p.get("output", "")
         if not isinstance(out, str):
@@ -84,6 +172,13 @@ def iter_codex(obj: dict[str, Any]) -> Iterable[dict[str, Any]]:
         )
         if text.strip():
             yield _ev("assistant_text", text, ts)
+    elif ptype == "agent_message":
+        text = "\n".join(
+            str(b.get("text", "")) for b in p.get("content") or []
+            if isinstance(b, dict)
+        )
+        if text.strip():
+            yield _ev("assistant_text", text, ts, tool="agent_message")
 
 
 def iter_claude_code(obj: dict[str, Any]) -> Iterable[dict[str, Any]]:

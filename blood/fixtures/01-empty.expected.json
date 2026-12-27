@@ -1,0 +1,15 @@
+{
+ "kept_ids": [],
+ "dropped_ids": [],
+ "tombstones": [],
+ "decisions": [],
+ "tokens_before": 0,
+ "tokens_after": 8,
+ "stats": {
+  "spans": 0,
+  "kept": 0,
+  "tombstone_runs": 0,
+  "ratio": 8.0
+ },
+ "text": "CURRENT WORK: (start of session)\n========================================\n"
+}
