@@ -1,0 +1,7 @@
+# Synthetic secret fixtures live in tests; they must never look like leaks.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic API key fixture in shell indexing test"
+paths = ['''^shell/tests/test_indexing\.py$''']

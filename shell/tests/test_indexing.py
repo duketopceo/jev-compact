@@ -84,7 +84,8 @@ class TestBm25(unittest.TestCase):
 
 class TestGateFullText(unittest.TestCase):
     def test_secret_beyond_excerpt_flagged(self):
-        text = "filler " * 400 + "api_key=sk-1234567890abcdefghij" + " tail" * 50
+        secret = "sk-" + "1234567890abcdefghij"
+        text = "filler " * 400 + f"api_key={secret}" + " tail" * 50
         s = span(0, "tool", text)
         gate_span(s)
         self.assertNotEqual(s.sensitivity, "none")
