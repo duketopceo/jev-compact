@@ -4,7 +4,7 @@
   },
   "description": "Capture-plus-reinject compaction aid: records the transcript pointer and built-in summary around compaction, reinjects a tombstone pointer, and configures the Keep Receipts restore MCP server. Requires the keep-receipts CLI. Augments Claude Code compaction; it does not replace the built-in summarizer.",
   "displayName": "Keep Receipts",
-  "homepage": "https://github.com/duketopceo/jev-compact",
+  "homepage": "https://github.com/duketopceo/keep-receipts",
   "hooks": "./hooks/hooks.json",
   "keywords": [
     "compaction",
@@ -15,7 +15,7 @@
   ],
   "mcpServers": "./.mcp.json",
   "name": "keep-receipts",
-  "repository": "https://github.com/duketopceo/jev-compact",
+  "repository": "https://github.com/duketopceo/keep-receipts",
   "skills": [
     "./skills/keep-receipts"
   ],

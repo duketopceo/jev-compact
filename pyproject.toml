@@ -29,4 +29,5 @@ include = ["jev_compact*", "shell*", "mcp_restore*"]
 exclude = ["*.tests", "*.tests.*", "shell.tests*", "mcp_restore.tests*"]
 
 [tool.pytest.ini_options]
+pythonpath = [".", "src"]
 testpaths = ["tests", "shell/tests", "mcp_restore/tests", "eval/tests"]

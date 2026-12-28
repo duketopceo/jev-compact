@@ -41,23 +41,48 @@ def _read_zstd(path: Path) -> str:
     return proc.stdout.decode("utf-8", errors="replace")
 
 
-def load(path: Path) -> list[dict[str, Any]]:
+def load_with_stats(path: Path) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Load transcript events and return (events, parse_stats).
+
+    Tolerates malformed or partially flushed trailing JSONL lines by counting
+    them in `skipped_lines` instead of aborting compaction of a live session.
+    """
     text = _read_zstd(path) if path.suffix == ".zst" else path.read_text(
         encoding="utf-8", errors="replace"
     )
     stripped = text.lstrip()
     if stripped.startswith("["):
-        return [e for e in iter_generic(json.loads(text)) if e["text"].strip()]
-    events: list[dict[str, Any]] = []
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"malformed JSON array in {path}: {exc}") from exc
+        if not isinstance(parsed, list):
+            raise ValueError(f"expected JSON array in {path}")
+        events = [e for e in iter_generic(parsed) if e["text"].strip()]
+        return events, {"total_lines": len(parsed), "skipped_lines": 0, "events": len(events)}
+    events = []
+    total_lines = 0
+    skipped_lines = 0
     for line in text.splitlines():
         line = line.strip()
         if not line:
             continue
+        total_lines += 1
         try:
             obj = json.loads(line)
         except json.JSONDecodeError:
+            skipped_lines += 1
             continue
         events.extend(e for e in iter_record(obj) if e["text"].strip())
+    return events, {
+        "total_lines": total_lines,
+        "skipped_lines": skipped_lines,
+        "events": len(events),
+    }
+
+
+def load(path: Path) -> list[dict[str, Any]]:
+    events, _stats = load_with_stats(path)
     return events
 
 

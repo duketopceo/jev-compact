@@ -41,7 +41,7 @@ def rss_mb():
     return round(maxrss / divisor, 1)
 
 
-def scale():
+def scale(warm_repeats: int = 5):
     rows = []
     for target in (10_000, 100_000, 500_000, 1_000_000):
         transcript = generate_synthetic(target)
@@ -50,17 +50,27 @@ def scale():
         cold = run_pipeline(transcript, budget_ratio=0.25, cache=cache,
                             narrow_share=0.15)
         cold_s = time.perf_counter() - t0
-        t0 = time.perf_counter()
-        warm = run_pipeline(transcript, budget_ratio=0.25, cache=cache,
-                            narrow_share=0.15)
-        warm_s = time.perf_counter() - t0
+        warm_runs: list[float] = []
+        warm = cold
+        for _ in range(max(1, warm_repeats)):
+            t0 = time.perf_counter()
+            warm = run_pipeline(transcript, budget_ratio=0.25, cache=cache,
+                                narrow_share=0.15)
+            warm_runs.append(time.perf_counter() - t0)
+        warm_runs.sort()
+        warm_s = warm_runs[len(warm_runs) // 2]
+        p95_idx = min(len(warm_runs) - 1, int(0.95 * len(warm_runs)))
+        warm_p95_s = warm_runs[p95_idx]
         before = cold["token_receipt"]["tokens_before"]
         row = {
             "target_tokens": target, "tokens_before": before,
             "spans": cold["spans"],
             "cold_s": round(cold_s, 3), "warm_s": round(warm_s, 3),
+            "warm_p95_s": round(warm_p95_s, 3),
+            "warm_repeats": len(warm_runs),
             "cold_sec_per_1m": round(cold_s / before * 1e6, 3),
             "warm_sec_per_1m": round(warm_s / before * 1e6, 3),
+            "warm_p95_sec_per_1m": round(warm_p95_s / before * 1e6, 3),
             "cold_timings_ms": cold["timings_ms"],
             "warm_timings_ms": warm["timings_ms"],
             "narrowing": cold["narrowing"],
@@ -69,7 +79,7 @@ def scale():
         }
         rows.append(row)
         print(f"scale {target}: before={before} cold={cold_s:.2f}s "
-              f"warm={warm_s:.2f}s warm/1M={row['warm_sec_per_1m']}s "
+              f"warm={warm_s:.2f}s p95/1M={row['warm_p95_sec_per_1m']}s "
               f"rss={row['peak_rss_mb']}MB")
     RESULTS["scale"] = rows
     return rows

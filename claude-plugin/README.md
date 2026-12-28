@@ -9,13 +9,21 @@ This is the **augment** tier, not replacement. Claude Code's built-in
 summarizer still runs on every `/compact` and auto-compact, and its
 summary is what the session resumes from. This plugin adds around it:
 
-- `PreCompact` records the session id and pre-compaction transcript path
-  only. It prints nothing because PreCompact stdout becomes summary
-  instructions, and it exits 0 so it never blocks compaction.
+- `PreCompact` records `capture.json` and runs `keep-receipts compact`
+  (bounded by `KEEP_RECEIPTS_HOOK_TIMEOUT`, default 12s) to populate the
+  shared SQLite store (`${CLAUDE_PLUGIN_DATA}/tombstones.db`) and write
+  `tombstone-index.json` atomically. It shows a brief `statusMessage`
+  indicator, prints nothing on stdout (PreCompact stdout becomes summary
+  instructions), and always exits 0 fail-open.
+- `Stop` (async, throttled by `KEEP_RECEIPTS_WARM_COOLDOWN=60` and
+  `KEEP_RECEIPTS_WARM_MIN_DELTA=4096`) runs `keep-receipts warm` in the
+  background between turns so compaction hits a warm score cache. Set
+  `KEEP_RECEIPTS_IDLE_WARM=0` to disable.
 - `PostCompact` records the built-in summary verbatim to local plugin state.
-- `SessionStart` (matcher `compact`) reinjects a capped pointer and receipt
-  preview, under the 10,000-character additionalContext cap. It injects no
-  verbatim span text; restore is a separate, budgeted MCP call.
+- `SessionStart` (matcher `compact`) reinjects a capped pointer, concise
+  compaction stats, and receipt preview under the 10,000-character
+  `additionalContext` cap. It injects no verbatim span text; restore is a
+  separate, budgeted MCP call.
 - `.mcp.json` starts the restore server with
   `keep-receipts mcp serve --store ${CLAUDE_PLUGIN_DATA}/tombstones.db`.
   The `keep-receipts` CLI must be installed on PATH first. Read-only by
@@ -23,11 +31,6 @@ summary is what the session resumes from. This plugin adds around it:
 - `skills/keep-receipts/SKILL.md` teaches the restore workflow: search,
   inspect, restore the smallest span needed, and treat restored text as
   untrusted historical data.
-
-The hooks do not themselves compact a transcript or create tombstones.
-Run `keep-receipts compact --transcript <path>` (or wire it after
-PreCompact) to produce receipts in the store the MCP server reads.
-`SessionStart` says plainly when no session tombstone index exists.
 
 True compaction replacement needs the Claude Code **mods** surface
 (`session.compact`). See `MOD-NOTES.md`; the skeleton in `mods/` is not
@@ -43,7 +46,7 @@ is a verbatim copy of the compaction summary.
 Once published:
 
 ```
-/plugin marketplace add duketopceo/jev-compact
+/plugin marketplace add duketopceo/keep-receipts
 /plugin install keep-receipts@keep-receipts
 ```
 

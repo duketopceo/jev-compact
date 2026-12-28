@@ -47,35 +47,40 @@ package (`jev_compact`) and legacy `JEV_*` env vars still work.
 ## Local setup
 
 ```bash
-git clone https://github.com/duketopceo/jev-compact
-cd jev-compact
+git clone https://github.com/duketopceo/keep-receipts
+cd keep-receipts
 pip install -e .
 
+keep-receipts setup --non-interactive
+keep-receipts doctor
+
 keep-receipts compact --transcript session.jsonl --budget 8000
+keep-receipts warm --transcript session.jsonl      # pre-score cache between turns
 # legacy command name runs the same secure pipeline:
 jev-compact compact --transcript session.jsonl --budget 8000
 
 keep-receipts list
 keep-receipts search "error text"
 keep-receipts restore tsb_...        # receipt id from list/search/flags
+keep-receipts config show
 keep-receipts mcp serve --store ~/.local/state/keep-receipts/tombstones.db
 
-python -m pytest -q                  # all suites
+python -m pytest -q                  # all suites (including hammer & chaos)
 ```
 
 Default store: `~/.local/state/keep-receipts/tombstones.db` (override with
-`--store` or `KEEP_RECEIPTS_STATE_DIR`). The store and its parent directory
-are created with owner-only permissions. `compact` uses the heuristic when
-`OPENROUTER_API_KEY` is unset or config sets `live_scoring: false`; pass
-`--scorer heuristic` to force offline scoring.
+`--store` or `KEEP_RECEIPTS_STATE_DIR`). The store uses SQLite WAL mode with
+owner-only permissions (`0700` dir / `0600` file) for safe multi-terminal
+concurrency. `compact` uses the heuristic when `OPENROUTER_API_KEY` is unset
+(env or owner-only `~/.config/keep-receipts/credentials.env`) or config sets
+`live_scoring: false`; pass `--scorer heuristic` to force offline scoring.
 
 Config: `~/.config/keep-receipts/config.json` (legacy
 `~/.config/jev-compact/config.json` fallback; override with
 `KEEP_RECEIPTS_CONFIG`). Keys: `budget_ratio`, `pin_share`, `narrow_share`,
-`model_primary`, `model_fallback`, `concurrency`, `live_scoring`.
-Scorer also honors `KEEP_RECEIPTS_MODEL_PRIMARY`,
-`KEEP_RECEIPTS_MODEL_FALLBACK`, `KEEP_RECEIPTS_CONCURRENCY`, legacy `JEV_*`
-names, and `OPENROUTER_API_KEY`.
+`model_primary`, `model_fallback`, `concurrency`, `global_concurrency`,
+`live_scoring`. Precedence: CLI flags > `KEEP_RECEIPTS_*` env > legacy
+`JEV_*` env > `config.json` > defaults.
 
 ## Security and known behaviors
 
@@ -89,14 +94,20 @@ names, and `OPENROUTER_API_KEY`.
   backend raises and the fallback chain retries the remaining spans; it does
   not mix heuristic decisions into a model-backed run. A malformed response
   is treated as scorer unavailability.
+- Cross-process advisory locks (`global_concurrency`, default `8`) bound
+  concurrent live OpenRouter requests across terminals on the same machine.
+- Blood binary failures fall back automatically to `shell/core.py` (with a
+  `core_fallback_python` quality flag) unless `--require-core` is set.
 - `--budget` is a target, not a hard cap when tail spans or hard pins exceed
   it.
 - MCP restore is read-only unless started with `--allow-write`.
 
 ## Docs
 
+- `STATUS.md` — readiness matrix, hammer/chaos verification, and caveats
+- `docs/benchmarks.md` — corpus shape, budget adherence, and restore timings
 - `shell/README.md` — security shell modules and limits
-- `blood/README.md` — Blood core build and parity boundary
+- `blood/README.md` — Blood core build, fallback contract, and parity boundary
 - `mcp_restore/README.md` — restore store and MCP server
 - `claude-plugin/README.md` — staged augment-tier Claude Code plugin
 - `docs/design.md` — current architecture notes

@@ -1,4 +1,4 @@
-"""unittest suite. Run from staging root:
+"""unittest suite. Run from the repository root:
 python3 -m unittest discover -s mcp_restore/tests -v
 Synthetic data only."""
 import json
@@ -273,6 +273,32 @@ class TestJsonRpc(Base):
         self.assertTrue(restore["items"][0]["hash_verified"])
         self.assertTrue(by_id[5]["result"]["isError"])  # forget rejected
         self.assertEqual(by_id[6]["result"]["structuredContent"]["tombstones"], 3)
+
+    def test_wal_mode_and_concurrent_store_many(self):
+        import concurrent.futures
+        s = TombstoneStore(self.path, project="alpha", allow_write=True)
+        jm = s.db.execute("PRAGMA journal_mode").fetchone()[0]
+        self.assertEqual(str(jm).lower(), "wal")
+        s.close()
+
+        def worker(idx):
+            ws = TombstoneStore(self.path, project="alpha", allow_write=True)
+            try:
+                items = [
+                    {"verbatim": f"shared-content-{i % 4}", "summary": f"s{i}",
+                     "session_id": f"sess-{idx}"}
+                    for i in range(6)
+                ]
+                return [r["id"] for r in ws.store_many(items)]
+            finally:
+                ws.close()
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(worker, range(8)))
+        # Shared content across all 8 concurrent writers yields identical IDs.
+        first = results[0][:4]
+        for ids in results[1:]:
+            self.assertEqual(ids[:4], first)
 
 
 if __name__ == "__main__":

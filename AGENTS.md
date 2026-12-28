@@ -1,55 +1,57 @@
-# AGENTS.md — jev-compact
+# AGENTS.md — Keep Receipts
 
-> This file is the agent entry point for this repo.
-> Full agent context lives at: https://github.com/duketopceo/luke-agents
+This file is the agent entry point for this repository. Keep it accurate and
+standalone; do not depend on personal external manuals.
 
-Inherits from [luke-agents/AGENTS.md](https://github.com/duketopceo/luke-agents/blob/main/AGENTS.md). This file specializes; it does not replace.
+## What this repo does
 
-## What This Repo Does
+Keep Receipts compacts agent-harness transcripts without losing information.
+It scores spans against the conversation highlight, keeps high-value spans
+verbatim, and tombstones the rest with receipt IDs restorable from a local
+SQLite store. The Python package is `jev_compact`; `keep-receipts` is the
+canonical CLI and legacy `jev-compact` aliases still work.
 
-Context compaction engine for agent harnesses. Scores transcript spans against the conversation's moving highlight using TypeSafe's Jev System One decision model (calibrated `score`/`noul` primitives, free output tokens), retains high-value spans verbatim, tombstones the rest with restorable receipts. Ships a stdio MCP restore server and per-harness adapters (Claude Code first).
+## Architecture
 
-## Key Files
+- `src/jev_compact/keep_cli.py` — public CLI: `compact`, `warm`, `restore`,
+  `list`, `search`, `config`, `doctor`, `setup`, `mcp`.
+- `src/jev_compact/config.py` — effective config resolution and doctor checks.
+- `src/jev_compact/transcript.py`, `spans.py`, `highlight.py`, `store.py` —
+  legacy transcript loading and compatibility modules.
+- `shell/` — secure pipeline: segmentation, prefilter, redaction gate, BM25
+  narrowing, decision-model scoring, budget pins, quality flags, and the
+  pure-Python core fallback.
+- `blood/` — optional pre-alpha native `compact-core` and parity fixtures.
+- `mcp_restore/` — stdio JSON-RPC restore server and SQLite tombstone store.
+- `claude-plugin/` — Claude Code augment-tier plugin and hooks.
+- `adapters/` — Claude Code, Codex, and OpenCode augment adapters.
+- `eval/` — synthetic loss, stress, and scorecard evaluation runners.
+- `packaging/` and `docs/keep-receipts/releasing.md` — release contract.
 
-- `src/jev_compact/keep_cli.py` — `keep-receipts` / legacy `jev-compact` entry: `compact`, `restore`, `list`, `search`, `mcp`
-- `shell/pipeline.py` — segment → prefilter → redaction gate → scoring → pin budget → Blood core (or `shell/core.py` Python fallback)
-- `shell/redaction.py` — local redaction gate; secrets stay out of requests, highlights, and stored tombstones
-- `shell/scorer.py` — TypeSafe Decisions (`typesafe/jev-1.16`) + fallback (`perplexity/pplx-decider-v1.3:free`), heuristic offline scorer
-- `shell/core.py` — pure-Python parity fallback when the Blood binary is absent
-- `mcp_restore/` — stdio JSON-RPC MCP server (`keep-receipts mcp serve --store PATH`) + SQLite tombstone store
-- `adapters/` — Claude Code, Codex, and OpenCode augment-style adapters
-- `claude-plugin/` — staged keep-receipts hooks plugin
-- `docs/design.md` — pipeline, store, flags, and security spec
-- `packaging/` — cross-platform release workflow and draft installer metadata
+## Invariants
 
-## Current Status
+- Python 3.11+; runtime stdlib only.
+- Compaction is non-destructive: never delete source transcripts, and every
+  tombstone must resolve to verbatim text through the store or fallback
+  mechanism.
+- Keys, network calls, TLS, redaction, SQLite, and MCP stay in Python. The
+  Blood process never receives an API key.
+- Redact secrets before model calls and before persistence. Never log,
+  commit, or echo API keys or transcript contents in tests or docs.
+- Hooks are fail-open: a Keep Receipts failure must never block the host
+  harness.
+- Missing Blood binary falls back to Python unless `--require-core` is set.
+- No commented-out code. Use git history instead.
+- Add or update tests with every behavior change.
+- Conventional commits. Agent-authored commits end with
+  `Co-authored-by: Perplexity <noreply@perplexity.ai>` once.
 
-- [x] In development
-- [ ] Deployed
-- [ ] Production traffic
+## Validation
 
-## Active Issues / Known State
+```bash
+python -m pytest -q
+ruff check --select E9,F src shell mcp_restore eval tests blood/tools
+```
 
-- Live Decisions scoring uses OpenRouter `POST /api/alpha/decisions` with `state` + `questions` (`score`/`noul`/`choice`) primitives, verified 2026-12-26; primary and fallback models are pinned in `shell/scorer.py`.
-- `typesafe/jev-1.16` live wire shape is documented in `shell/README.md`; re-verify on model changes.
-- Codex and OpenCode adapters are augment-style; only Claude Code hooks have automated tests.
-- Legacy `src/jev_compact/cli.py`, `compact.py`, and `store.py` remain for transcript loading and compatibility tests; the public CLI routes exclusively through `keep_cli.py`.
-
-## Agent Instructions (repo-specific)
-
-- Python 3.11+, **stdlib only** for the core package — no runtime deps without discussion.
-- Type hints on every signature; `pathlib` over `os.path`; `logging` over `print` (CLI output excepted).
-- Compaction is non-destructive by design: never delete source transcripts; tombstones must resolve back to verbatim spans via the store.
-- Tests run with full `pytest` from the repo root (or `uvx --with pytest pytest`); CI runs ruff `E9,F` and gitleaks.
-- Default: follow duketopceo/luke-agents for all standards.
-
-
-## Code graph index (optional accelerator)
-
-This repo may be indexed by `codebase-memory-mcp` (CBM) on an agent's local
-machine — `.codebase-memory/` is gitignored. If your harness exposes CBM
-tools (`search_graph`, `trace_path`, `get_architecture`, `detect_changes`),
-prefer them for structural questions — symbol lookup, caller/callee traces,
-impact analysis — instead of grep/read loops. Reindex after large refactors
-(`index_repository`); treat `.codebase-memory/graph.db.zst` as a local cache
-artifact, never commit it.
+Use the installed local virtualenv when available. Do not run live scoring
+without a key supplied through the environment and never print it.

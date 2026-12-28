@@ -26,6 +26,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -51,6 +52,26 @@ def state_dir():
     legacy = os.path.join(os.path.expanduser("~"), ".local", "state", "jev-compact")
     new = os.path.join(os.path.expanduser("~"), ".local", "state", "keep-receipts")
     return legacy if os.path.isdir(legacy) and not os.path.isdir(new) else new
+
+
+def store_path():
+    # Match claude-plugin/.mcp.json (${CLAUDE_PLUGIN_DATA}/tombstones.db) so hooks
+    # and the MCP restore server always share one SQLite database even when
+    # KEEP_RECEIPTS_STATE_DIR overrides session metadata storage.
+    plugin_data = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if plugin_data:
+        return os.path.join(plugin_data, "tombstones.db")
+    return os.path.join(state_dir(), "tombstones.db")
+
+
+def cli_command():
+    override = os.environ.get("KEEP_RECEIPTS_BIN")
+    if override:
+        return [override]
+    found = shutil.which("keep-receipts")
+    if found:
+        return [found]
+    return [sys.executable, "-m", "jev_compact"]
 
 
 def session_dir(session_id):
