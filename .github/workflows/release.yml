@@ -76,6 +76,11 @@ jobs:
             exit 1
           fi
           test ! -s /tmp/bad.json
+      - name: Remove Python bytecode
+        shell: bash
+        run: |
+          find src/jev_compact shell mcp_restore -type d -name __pycache__ -prune -exec rm -rf {} +
+          find src/jev_compact shell mcp_restore -type f -name '*.pyc' -delete
       - name: Stage archive contents
         shell: bash
         run: |
