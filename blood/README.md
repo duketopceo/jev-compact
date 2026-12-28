@@ -82,12 +82,17 @@ the release build, and fixture smoke checks.
 
 ## Bloody receipt
 
-Plain ASCII artwork lives in [art/receipts-are-bloody.txt](art/receipts-are-bloody.txt).
+Animated terminal artwork is rendered by
+[blood/tools/bloody_receipt.py](tools/bloody_receipt.py), with a plain snapshot
+in [art/receipts-are-bloody.txt](art/receipts-are-bloody.txt). The animation
+prints the receipt, counts up to the giant-probe totals, and drips blood down
+the frame into a growing pool. It runs locally and makes no network calls.
 
 ```sh
-cat blood/art/receipts-are-bloody.txt
-python3 blood/tools/bloody_receipt.py             # red accents on a TTY
-python3 blood/tools/bloody_receipt.py --color never
+python3 blood/tools/bloody_receipt.py             # looping animation, Ctrl-C to exit
+python3 blood/tools/bloody_receipt.py --once      # final-frame snapshot
+python3 blood/tools/bloody_receipt.py --once --color never  # plain snapshot
+python3 blood/tools/bloody_receipt.py --frames 3 --fps 20   # finite animation test
 ```
 
 ## Build and verify

@@ -1,22 +1,24 @@
-        *   .       *        .   *      .
-             .   *       .        *
-        +------------------------------------+
-        |     KEEP RECEIPTS / BLOOD CORE     |
-        |             ( SAMPLE )             |
-        |  --------------------------------  |
-        |  SPANS IN                      611 |
-        |  KEPT                          172 |
-        |  TOMBSTONED                    439 |
-        |  RECEIPT RUNS                   77 |
-        |  RESTORE                     EXACT |
-        |  NETWORK                      NONE |
-        |  API KEYS                     NONE |
-        |  REDACTION GATE             PYTHON |
-        |  --------------------------------  |
-        |    * TOMBSTONED / RESTORABLE *     |
-        |         CONTEXT RESTS HERE         |
-        '------------------------------------'
-                 \   |   /        \   |   /
-                  \  |  /          \  |  /
-                   \ | /            \ | /
-                    \|/              \|/
+  * * ' *   '       .      '       .       .       '     .     .'
+        +--------------v---------v---------v---------------+   |
+        |            KEEP RECEIPTS / BLOOD CORE            |   |
+        |                   ( OFFLINE )                    |   o'
+  '     | ------------------------------------------------ |
+        | SPANS IN                                     611 |
+        | KEPT                                         172 |
+        | TOMBSTONED                                   439 |
+        | RECEIPT RUNS                                  77 |      .
+    .   | RESTORE                                    EXACT |
+    :   | NETWORK                                     NONE |
+    |   | API KEYS                                    NONE |
+    |   | REDACTION GATE                            PYTHON |
+    |   | ------------------------------------------------ |     '
+  , o   |           * TOMBSTONED / RESTORABLE *            |
+        |                CONTEXT RESTS HERE                |
+        o--------------------------------------------------+
+
+
+     '                                                         '
+
+ '                   ~~*~~~----~~*~~----~~~*~~--  ~
+           ~~=====~~~~~~~=====~~~~~~~=====~~~~~~~=====~~~~        *
+    '.._____..''''''''.._____..''''''''.._____..''''''''.._____..
