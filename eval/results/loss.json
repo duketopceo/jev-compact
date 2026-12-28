@@ -1,5 +1,7 @@
 {
  "synthetic": true,
+ "scorer_mode": "heuristic",
+ "scorer_model": "heuristic",
  "seeds": [
   20261226,
   20261227,
@@ -3444,6 +3446,9 @@
       ]
      }
     ],
+    "backends": {
+     "heuristic": 12
+    },
     "error_separation": {
      "scorer": 163,
      "retained": 386,
@@ -8838,6 +8843,9 @@
       ]
      }
     ],
+    "backends": {
+     "heuristic": 12
+    },
     "error_separation": {
      "knapsack": 189,
      "retained": 222,
@@ -15444,6 +15452,9 @@
       ]
      }
     ],
+    "backends": {
+     "heuristic": 12
+    },
     "error_separation": {
      "scorer": 424,
      "retained": 121,
@@ -22362,6 +22373,9 @@
       ]
      }
     ],
+    "backends": {
+     "heuristic": 12
+    },
     "error_separation": {
      "scorer": 460,
      "retained": 95,
@@ -25742,6 +25756,9 @@
       ]
      }
     ],
+    "backends": {
+     "heuristic": 12
+    },
     "error_separation": {
      "scorer": 36,
      "retained": 390,
@@ -30837,6 +30854,9 @@
       ]
      }
     ],
+    "backends": {
+     "heuristic": 12
+    },
     "error_separation": {
      "scorer": 78,
      "retained": 247,
@@ -37132,6 +37152,9 @@
       ]
      }
     ],
+    "backends": {
+     "heuristic": 12
+    },
     "error_separation": {
      "scorer": 282,
      "retained": 147,
@@ -43931,6 +43954,9 @@
       ]
      }
     ],
+    "backends": {
+     "heuristic": 12
+    },
     "error_separation": {
      "scorer": 387,
      "retained": 105,
@@ -86493,6 +86519,9 @@
      "losses": []
     }
    ],
+   "backends": {
+    "heuristic": 12
+   },
    "recall": 0.8935
   },
   "2": {
@@ -87556,6 +87585,9 @@
      ]
     }
    ],
+   "backends": {
+    "heuristic": 12
+   },
    "recall": 0.8102
   },
   "5": {
@@ -90611,6 +90643,9 @@
      ]
     }
    ],
+   "backends": {
+    "heuristic": 12
+   },
    "recall": 0.4259
   }
  },
@@ -90618,5 +90653,12 @@
   "scorer_share_of_all_mean_25pct": 0.1189,
   "recall_delta_25pct": -0.0108,
   "recoverable_delta_25pct": 0.0
+ },
+ "redaction_breakdown": {
+  "spans_flagged": 0,
+  "known_secret": 0,
+  "secret_assignment": 0,
+  "high_entropy": 0,
+  "other": 0
  }
 }
