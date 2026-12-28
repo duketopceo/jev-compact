@@ -66,34 +66,65 @@ class TombstoneStore:
                 os.chmod(parent, 0o700)
             except OSError:
                 pass
-        self.db = sqlite3.connect(self.path)
+        self.db = sqlite3.connect(self.path, timeout=15.0, isolation_level=None)
         if self.path != ":memory:":
             try:
                 os.chmod(self.path, 0o600)
             except OSError:
                 pass
         self.db.row_factory = sqlite3.Row
-        self.db.execute(
-            """CREATE TABLE IF NOT EXISTS tombstones(
-            id TEXT PRIMARY KEY, project TEXT NOT NULL, session_id TEXT NOT NULL,
-            kind TEXT NOT NULL, summary TEXT NOT NULL, verbatim TEXT NOT NULL,
-            token_count INTEGER NOT NULL, content_hash TEXT NOT NULL,
-            sensitivity TEXT NOT NULL, created_at TEXT NOT NULL,
-            superseded_by TEXT)"""
-        )
-        self.db.execute(
-            "CREATE INDEX IF NOT EXISTS idx_t_project ON tombstones(project, created_at)"
-        )
-        try:
-            self.db.execute(
-                "CREATE UNIQUE INDEX IF NOT EXISTS idx_t_content "
-                "ON tombstones(project, content_hash)"
-            )
-        except sqlite3.IntegrityError:
-            # Pre-upsert store with duplicate content rows: keep working,
-            # upsert checks still dedupe new writes.
-            pass
-        self.db.commit()
+        self.db.execute("PRAGMA busy_timeout = 15000")
+        self._init_schema()
+
+    def _run_with_lock_retry(self, fn, retries=12):
+        delay = 0.01
+        for attempt in range(retries):
+            try:
+                return fn()
+            except sqlite3.OperationalError as exc:
+                msg = str(exc).lower()
+                if ("locked" in msg or "busy" in msg) and attempt + 1 < retries:
+                    time.sleep(delay)
+                    delay = min(0.25, delay * 1.7)
+                    continue
+                raise
+
+    def _init_schema(self):
+        def _setup():
+            if self.path != ":memory:":
+                self.db.execute("PRAGMA journal_mode = WAL")
+                self.db.execute("PRAGMA synchronous = NORMAL")
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                self.db.execute(
+                    """CREATE TABLE IF NOT EXISTS tombstones(
+                    id TEXT PRIMARY KEY, project TEXT NOT NULL, session_id TEXT NOT NULL,
+                    kind TEXT NOT NULL, summary TEXT NOT NULL, verbatim TEXT NOT NULL,
+                    token_count INTEGER NOT NULL, content_hash TEXT NOT NULL,
+                    sensitivity TEXT NOT NULL, created_at TEXT NOT NULL,
+                    superseded_by TEXT)"""
+                )
+                self.db.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_t_project ON tombstones(project, created_at)"
+                )
+                try:
+                    self.db.execute(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS idx_t_content "
+                        "ON tombstones(project, content_hash)"
+                    )
+                except sqlite3.IntegrityError:
+                    # Pre-upsert store with duplicate content rows: keep working,
+                    # upsert checks still dedupe new writes.
+                    pass
+                self.db.execute("COMMIT")
+            except Exception:
+                try:
+                    self.db.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise
+
+        self._run_with_lock_retry(_setup)
 
     def close(self):
         self.db.close()
@@ -156,30 +187,45 @@ class TombstoneStore:
         65s for 1,467 tombstones on real data; batch is sub-second."""
         if not self.allow_write:
             raise StoreError("write tools disabled (start with --allow-write)")
-        rows, batch_ids, receipts = [], set(), []
-        seen = {}
-        for item in items:
-            row = self._build_row(**item, batch_ids=batch_ids)
-            # Content-hash upsert: re-storing identical verbatim in the
-            # same project returns the existing receipt, no duplicate row,
-            # stable id across re-compactions.
-            existing = seen.get(row["content_hash"]) or self.db.execute(
-                "SELECT * FROM tombstones WHERE project=? AND content_hash=?",
-                (self.project, row["content_hash"])).fetchone()
-            if existing is not None:
-                receipts.append(self._receipt(existing))
-                batch_ids.add(existing["id"])
-                continue
-            seen[row["content_hash"]] = row
-            batch_ids.add(row["id"])
-            rows.append(row)
-            receipts.append(self._receipt(row))
-        with self.db:
-            self.db.executemany(
-                "INSERT INTO tombstones VALUES (:id,:project,:session_id,"
-                ":kind,:summary,:verbatim,:token_count,:content_hash,"
-                ":sensitivity,:created_at,:superseded_by)", rows)
-        return receipts
+        if not items:
+            return []
+
+        def _tx():
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                rows, batch_ids, receipts = [], set(), []
+                seen = {}
+                for item in items:
+                    row = self._build_row(**item, batch_ids=batch_ids)
+                    # Content-hash upsert: re-storing identical verbatim in the
+                    # same project returns the existing receipt, no duplicate row,
+                    # stable id across re-compactions.
+                    existing = seen.get(row["content_hash"]) or self.db.execute(
+                        "SELECT * FROM tombstones WHERE project=? AND content_hash=?",
+                        (self.project, row["content_hash"])).fetchone()
+                    if existing is not None:
+                        receipts.append(self._receipt(existing))
+                        batch_ids.add(existing["id"])
+                        continue
+                    seen[row["content_hash"]] = row
+                    batch_ids.add(row["id"])
+                    rows.append(row)
+                    receipts.append(self._receipt(row))
+                if rows:
+                    self.db.executemany(
+                        "INSERT INTO tombstones VALUES (:id,:project,:session_id,"
+                        ":kind,:summary,:verbatim,:token_count,:content_hash,"
+                        ":sensitivity,:created_at,:superseded_by)", rows)
+                self.db.execute("COMMIT")
+                return receipts
+            except Exception:
+                try:
+                    self.db.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise
+
+        return self._run_with_lock_retry(_tx)
 
     def store(self, *, verbatim, summary, kind="span", session_id="default",
               project=None, sensitivity="internal", superseded_by=None):
@@ -193,11 +239,23 @@ class TombstoneStore:
             raise StoreError("write tools disabled (start with --allow-write)")
         if confirm is not True:
             raise StoreError("forget requires confirm=true")
-        cur = self.db.execute(
-            "DELETE FROM tombstones WHERE id=? AND project=?",
-            (tid, self.project))
-        self.db.commit()
-        return {"id": tid, "forgotten": cur.rowcount > 0}
+
+        def _tx():
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                cur = self.db.execute(
+                    "DELETE FROM tombstones WHERE id=? AND project=?",
+                    (tid, self.project))
+                self.db.execute("COMMIT")
+                return {"id": tid, "forgotten": cur.rowcount > 0}
+            except Exception:
+                try:
+                    self.db.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise
+
+        return self._run_with_lock_retry(_tx)
 
     # -- reads -----------------------------------------------------------
     def search(self, query="", limit=10, project=None, session_id=None,
