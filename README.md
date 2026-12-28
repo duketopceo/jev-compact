@@ -21,7 +21,8 @@ package (`jev_compact`) and legacy `JEV_*` env vars still work.
   `perplexity/pplx-decider-v1.3:free` fallback; aliases include liquid and
   gemini. Heuristic scorer works offline with no key.
 - Tombstone restore store + MCP server (`mcp_restore/`) and `keep-receipts`
-  subcommands (`compact`, `restore`, `list`, `search`, `mcp`).
+  subcommands (`compact`, `restore`, `list`, `search`, `mcp`, `setup`,
+  `doctor`, `status`, `uninstall`).
 - Harness adapters (`adapters/`) and a staged Claude Code plugin draft
   (`claude-plugin/`, augment tier, requires the installed CLI).
 
@@ -51,7 +52,9 @@ git clone https://github.com/duketopceo/keep-receipts
 cd keep-receipts
 pip install -e .
 
-keep-receipts setup --non-interactive
+keep-receipts setup --non-interactive      # initialize config
+keep-receipts setup --all --dry-run        # preview Pi/OpenCode registration
+keep-receipts setup --all --apply          # register detected harnesses
 keep-receipts doctor
 
 keep-receipts compact --transcript session.jsonl --budget 8000
@@ -69,7 +72,7 @@ python -m pytest -q                  # all suites (including hammer & chaos)
 ```
 
 Default store: `~/.local/state/keep-receipts/tombstones.db` (override with
-`--store` or `KEEP_RECEIPTS_STATE_DIR`). The store uses SQLite WAL mode with
+`--store` or `KEEP_RECEIPTS_STATE_DIR`). MCP `serve` uses the same default. The store uses SQLite WAL mode with
 owner-only permissions (`0700` dir / `0600` file) for safe multi-terminal
 concurrency. `compact` uses the heuristic when `OPENROUTER_API_KEY` is unset
 (env or owner-only `~/.config/keep-receipts/credentials.env`) or config sets
@@ -81,6 +84,22 @@ Config: `~/.config/keep-receipts/config.json` (legacy
 `model_primary`, `model_fallback`, `concurrency`, `global_concurrency`,
 `live_scoring`. Precedence: CLI flags > `KEEP_RECEIPTS_*` env > legacy
 `JEV_*` env > `config.json` > defaults.
+
+## Harness install (Pi and OpenCode V2)
+
+Pi is first, OpenCode V2 is second. Preview and apply global setup:
+
+```bash
+keep-receipts setup --all --dry-run
+keep-receipts setup --all --apply
+keep-receipts doctor
+```
+
+Setup writes only detected harnesses and only entries it owns. It is idempotent
+and leaves unselected harnesses untouched. `keep-receipts uninstall --harness
+pi` removes only the owned package entry. See
+[`docs/keep-receipts/install.md`](docs/keep-receipts/install.md) for auth,
+override, fail-open, and agent-guided setup details.
 
 ## Security and known behaviors
 
@@ -110,6 +129,7 @@ Config: `~/.config/keep-receipts/config.json` (legacy
 - `blood/README.md` — Blood core build, fallback contract, and parity boundary
 - `mcp_restore/README.md` — restore store and MCP server
 - `claude-plugin/README.md` — staged augment-tier Claude Code plugin
+- `docs/keep-receipts/install.md` — Pi and OpenCode V2 setup, auth, and removal
 - `docs/design.md` — current architecture notes
 - `onboarding/SKILL.md` — local setup/tuning agent skill
 - `packaging/README.md` — mise install contract (no release yet)

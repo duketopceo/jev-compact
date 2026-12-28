@@ -1,0 +1,31 @@
+{
+  "name": "@duketopceo/keep-receipts",
+  "version": "0.1.0",
+  "description": "Keep Receipts harness packages for Pi and OpenCode V2",
+  "type": "module",
+  "license": "MIT",
+  "keywords": ["pi-package", "opencode-plugin", "context-compaction"],
+  "files": [
+    "harness/pi",
+    "harness/opencode",
+    "harness/shared",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": "./harness/opencode/index.mjs",
+    "./pi": "./harness/pi/index.mjs"
+  },
+  "pi": {
+    "extensions": ["./harness/pi/index.mjs"]
+  },
+  "scripts": {
+    "test": "node --test harness/tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "dependencies": {
+    "@opencode/plugin": "^2.6.7"
+  }
+}

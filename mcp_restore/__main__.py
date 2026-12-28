@@ -2,9 +2,10 @@
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from .server import RestoreServer
-from .store import TombstoneStore
+from .store import TombstoneStore, default_store_path
 
 DEMO = [
     dict(kind="tool_output", session_id="demo-session", sensitivity="internal",
@@ -27,7 +28,8 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("serve", "init", "demo"):
         sp = sub.add_parser(name)
-        sp.add_argument("--store", required=True, help="path to SQLite store file")
+        sp.add_argument("--store", type=Path, default=default_store_path(),
+                        help="path to SQLite store file")
         sp.add_argument("--project", default="default")
         if name == "serve":
             sp.add_argument("--allow-write", action="store_true",

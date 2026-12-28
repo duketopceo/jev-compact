@@ -32,6 +32,7 @@ DEFAULTS: dict[str, Any] = {
     "concurrency": 8,
     "global_concurrency": 8,
     "live_scoring": True,
+    "cross_project_search": False,
 }
 
 KNOWN_KEYS: frozenset[str] = frozenset(DEFAULTS.keys())
@@ -45,6 +46,7 @@ _ENV_MAP: dict[str, tuple[str, ...]] = {
     "concurrency": ("KEEP_RECEIPTS_CONCURRENCY", "JEV_CONCURRENCY"),
     "global_concurrency": ("KEEP_RECEIPTS_GLOBAL_CONCURRENCY",),
     "live_scoring": ("KEEP_RECEIPTS_LIVE_SCORING",),
+    "cross_project_search": ("KEEP_RECEIPTS_CROSS_PROJECT_SEARCH",),
 }
 
 
@@ -118,7 +120,7 @@ def _validate_value(key: str, value: Any, origin: str) -> Any:
         if not isinstance(value, str) or not value.strip():
             raise ConfigError(f"{origin} {key} must be a non-empty string")
         return value.strip()
-    if key == "live_scoring":
+    if key in ("live_scoring", "cross_project_search"):
         if not isinstance(value, bool):
             raise ConfigError(f"{origin} {key} must be a boolean")
         return value
@@ -170,7 +172,7 @@ def _parse_env_value(key: str, raw: str, env_name: str) -> Any:
         except ValueError as exc:
             raise ConfigError(f"{env_name} must be an integer, got {raw!r}") from exc
         return _validate_value(key, parsed, env_name)
-    if key == "live_scoring":
+    if key in ("live_scoring", "cross_project_search"):
         return _parse_bool_env(raw, env_name)
     return _validate_value(key, raw, env_name)
 
