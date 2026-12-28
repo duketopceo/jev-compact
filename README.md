@@ -23,8 +23,10 @@ package (`jev_compact`) and legacy `JEV_*` env vars still work.
 - Tombstone restore store + MCP server (`mcp_restore/`) and `keep-receipts`
   subcommands (`compact`, `restore`, `list`, `search`, `mcp`, `setup`,
   `doctor`, `status`, `uninstall`).
-- Harness adapters (`adapters/`) and a staged Claude Code plugin draft
-  (`claude-plugin/`, augment tier, requires the installed CLI).
+- Harness setup for 11 local agent harnesses: Pi, OpenCode, Claude Code,
+  Codex, Cursor, Gemini CLI, Hermes, Grok, Factory Droid, Devin, and
+  Antigravity. Capability depends on each harness's public extension surface;
+  see the matrix below.
 
 ## How it works
 
@@ -53,7 +55,7 @@ cd keep-receipts
 pip install -e .
 
 keep-receipts setup --non-interactive      # initialize config
-keep-receipts setup --all --dry-run        # preview Pi/OpenCode registration
+keep-receipts setup --all --dry-run        # preview detected harness registrations
 keep-receipts setup --all --apply          # register detected harnesses
 keep-receipts doctor
 
@@ -85,23 +87,44 @@ Config: `~/.config/keep-receipts/config.json` (legacy
 `live_scoring`. Precedence: CLI flags > `KEEP_RECEIPTS_*` env > legacy
 `JEV_*` env > `config.json` > defaults.
 
-## Harness install (Pi and OpenCode V2)
+## Harness install (11 local harnesses)
 
-Pi is first, OpenCode V2 is second. Preview and apply global setup:
+Preview and apply global setup for every harness detected on the machine:
 
 ```bash
 keep-receipts setup --all --dry-run
 keep-receipts setup --all --apply
 keep-receipts doctor
+keep-receipts status --project "$(keep-receipts project-id)"
 ```
 
-Setup defaults to public GitHub package sources and needs no npm release.
-Override with `--package` for a local checkout or pinned Git ref. It writes
-only detected harnesses and only entries it owns. It is idempotent and leaves
-unselected harnesses untouched. `keep-receipts uninstall --harness pi` removes
-only the owned package entry. See
-[`docs/keep-receipts/install.md`](docs/keep-receipts/install.md) for auth,
-override, fail-open, and agent-guided setup details.
+Select one harness with `--harness <name>`. Setup writes only detected
+harnesses and only components recorded in the ownership ledger. It is
+idempotent, repairs owned drift, preserves user entries, and refuses malformed
+configs before writing. `keep-receipts uninstall --harness <name>` removes only
+owned components.
+
+| Harness | Installed components | Capture | Pointer or summary inject | Restore |
+|---|---|---|---|---|
+| Claude Code | Plugin (`duketopceo/keep-receipts` marketplace) | PreCompact hook | SessionStart(compact) pointer | MCP |
+| Codex | MCP via `codex mcp add`, hooks in `~/.codex/hooks.json` | PreCompact hook | SessionStart(compact) pointer | MCP |
+| Gemini CLI | MCP and `PreCompress` hook in `~/.gemini/settings.json` | PreCompress hook | None | MCP |
+| Grok | MCP CLI and `~/.grok/hooks/keep-receipts.json` | PreCompact hook | None | MCP |
+| Pi | Package in `~/.pi/agent/settings.json` | `session_before_compact` | Summary replacement when host API allows | Package-registered MCP |
+| OpenCode V2 | Package and static MCP | `compaction` hook | Summary replacement when hook fires | MCP |
+| OpenCode V1 | Static MCP only | None | None | MCP |
+| Cursor | Static MCP | None | None | MCP |
+| Hermes | MCP via `hermes mcp add` | None | None | MCP |
+| Factory Droid | Static MCP | None | None | MCP |
+| Devin | Static MCP | None | None | MCP |
+| Antigravity | Static MCP | None | None | MCP |
+
+Package setup defaults to public GitHub sources and needs no npm release.
+Override the Pi or OpenCode source with `--package`. OpenCode V1 is detected
+from `opencode --version` and is not given the V2-only package. All harness
+hooks are fail-open. See
+[`docs/keep-receipts/install.md`](docs/keep-receipts/install.md) for paths,
+auth, ownership, and removal details.
 
 ## Security and known behaviors
 
@@ -131,7 +154,7 @@ override, fail-open, and agent-guided setup details.
 - `blood/README.md` — Blood core build, fallback contract, and parity boundary
 - `mcp_restore/README.md` — restore store and MCP server
 - `claude-plugin/README.md` — staged augment-tier Claude Code plugin
-- `docs/keep-receipts/install.md` — Pi and OpenCode V2 setup, auth, and removal
+- `docs/keep-receipts/install.md` — all-harness setup, capability matrix, auth, and removal
 - `docs/design.md` — current architecture notes
 - `onboarding/SKILL.md` — local setup/tuning agent skill
 - `packaging/README.md` — mise install contract (no release yet)

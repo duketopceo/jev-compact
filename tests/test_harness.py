@@ -25,7 +25,7 @@ OPENCODE_PACKAGE = setup.DEFAULT_PACKAGE_SPECS["opencode"]
 def _env(home: Path, **extra: str) -> dict[str, str]:
     env = {
         "PYTHONPATH": f"{REPO}:{REPO / 'src'}",
-        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "PATH": "/usr/bin:/bin",
         "HOME": str(home),
     }
     env.update(extra)
@@ -264,7 +264,7 @@ def test_setup_dry_run_apply_idempotent_and_preserves_entries(tmp_path):
     assert pi_data["theme"] == "dark"
     assert oc_data["$schema"] == "https://opencode.ai/config.json"
     assert pi_data["packages"] == [PI_PACKAGE]
-    assert oc_data["plugins"] == [OPENCODE_PACKAGE]
+    assert oc_data["plugin"] == [OPENCODE_PACKAGE]
     ledger = json.loads((home / ".config" / "keep-receipts" / "install.json").read_text())
     assert set(ledger["harnesses"]) == {"pi", "opencode"}
 
@@ -290,7 +290,7 @@ def test_default_packages_use_github_per_harness_and_explicit_npm_prefix_is_norm
     oc_data = json.loads(
         (home / ".config" / "opencode" / "opencode.json").read_text())
     assert pi_data["packages"] == ["npm:@duketopceo/keep-receipts"]
-    assert oc_data["plugins"] == ["@duketopceo/keep-receipts"]
+    assert oc_data["plugin"] == ["@duketopceo/keep-receipts"]
 
 
 def test_status_reports_installed_harness_and_recorded_receipts(tmp_path):
@@ -383,7 +383,7 @@ def test_setup_reads_jsonc_with_comments_and_trailing_commas(tmp_path):
     data = json.loads(path.read_text())
     assert data["$schema"] == "https://opencode.ai/config.json"
     assert data["theme"] == "dark"
-    assert data["plugins"] == [OPENCODE_PACKAGE]
+    assert data["plugin"] == [OPENCODE_PACKAGE]
 
 
 def test_uninstall_removes_only_owned_entry(tmp_path):
@@ -552,7 +552,7 @@ def test_setup_xdg_path_change_plans_and_applies_old_removals(tmp_path):
     applied = _run("setup", "--harness", "opencode", "--apply", home=home,
                    extra={"XDG_CONFIG_HOME": str(old_root)})
     assert applied.returncode == 0, applied.stderr
-    assert json.loads(old_path.read_text())["plugins"] == [OPENCODE_PACKAGE]
+    assert json.loads(old_path.read_text())["plugin"] == [OPENCODE_PACKAGE]
     new_root = tmp_path / "xdg-new"
     new_path = new_root / "opencode" / "opencode.json"
     new_path.parent.mkdir(parents=True)
@@ -572,8 +572,8 @@ def test_setup_xdg_path_change_plans_and_applies_old_removals(tmp_path):
     applied = _run("setup", "--harness", "opencode", "--apply", home=home,
                    extra={"XDG_CONFIG_HOME": str(new_root)})
     assert applied.returncode == 0, applied.stderr
-    assert json.loads(old_path.read_text())["plugins"] == []
-    assert json.loads(new_path.read_text())["plugins"] == [OPENCODE_PACKAGE]
+    assert json.loads(old_path.read_text())["plugin"] == []
+    assert json.loads(new_path.read_text())["plugin"] == [OPENCODE_PACKAGE]
     ledger = json.loads(ledger_path.read_text())
     assert ledger["harnesses"]["opencode"]["config"] == str(new_path)
     assert ledger["harnesses"]["opencode"]["packages"] == [OPENCODE_PACKAGE]

@@ -20,14 +20,25 @@ Every adapter must do three things:
 
 ## Harness matrix
 
-| Harness | Intercept | Inject | Restore | Status |
-|---------|-----------|--------|---------|--------|
-| Claude Code | `PreCompact` hook | `SessionStart(source=compact)` `additionalContext` | MCP | `adapters/claude-code/` — full replacement via placeholder+inject |
-| Codex | `PreCompact` hook (`manual|auto`) | `SessionStart(source=compact)` `additionalContext` | MCP | `adapters/codex/` — augment (upstream gives compact hooks no block) |
-| OpenCode | `experimental.session.compacting` | `output.context.push` | MCP | `adapters/opencode/` — augment (summarizer always mediates) |
-| OpenClaw | gateway/plugin SDK | context surface | MCP | not wired |
-| Devin | none — compaction is harness-owned | rules/skills only | MCP only | restore-only |
-| Any base-url harness | local proxy intercepting the API payload | rewritten request body | MCP | design only |
+`keep-receipts setup` now owns registration for 11 harnesses. Capability tiers
+follow what each public harness surface exposes:
+
+| Harness | Intercept | Inject | Restore | Tier |
+|---------|-----------|--------|---------|------|
+| Claude Code | `PreCompact` hook | `SessionStart(compact)` pointer | MCP | Augment |
+| Codex | `PreCompact` hook | `SessionStart(compact)` pointer | MCP | Augment |
+| Gemini CLI | `PreCompress` hook | none | MCP | Capture + restore |
+| Grok | `PreCompact` hook | none | MCP | Capture + restore |
+| Pi | package `session_before_compact` | summary replacement when host allows | package MCP | Replace when supported |
+| OpenCode V2 | package `compaction` hook | summary replacement when hook fires | MCP | Replace when supported |
+| Cursor | none | none | MCP | Restore only |
+| Hermes | none | none | MCP | Restore only |
+| Factory Droid | none | none | MCP | Restore only |
+| Devin | none | none | MCP | Restore only |
+| Antigravity | none | none | MCP | Restore only |
+
+OpenCode V1 is detected and receives MCP restore only. See
+`docs/keep-receipts/install.md` for exact paths, ownership, and limits.
 
 ## Format note
 

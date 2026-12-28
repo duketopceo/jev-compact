@@ -1,4 +1,4 @@
-# Keep Receipts for Claude Code (staged draft, not published)
+# Keep Receipts for Claude Code
 
 Classic-hooks plugin: capture plus reinject around compaction, with the
 Keep Receipts restore MCP server configured. Nothing here is released yet.
@@ -43,12 +43,16 @@ is a verbatim copy of the compaction summary.
 
 ## Install
 
-Once published:
+From the repository's root marketplace manifest:
 
 ```
 /plugin marketplace add duketopceo/keep-receipts
 /plugin install keep-receipts@keep-receipts
 ```
+
+`keep-receipts setup --harness claude_code --apply` runs the same steps
+through the CLI, records ownership, and removes only what it added. If the
+marketplace or plugin already exists, setup leaves ownership unclaimed.
 
 Local development:
 

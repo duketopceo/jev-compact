@@ -1,17 +1,20 @@
-# Install Keep Receipts in Pi and OpenCode V2
+# Install Keep Receipts across agent harnesses
 
-Pi is the first-class install target. OpenCode V2 is second. Claude Code and
-OpenCode V1 are not changed by this installer.
+Keep Receipts wires itself into detected local harnesses with one ownership
+ledger. Each harness gets only the components its public extension surface can
+support. A missing hook or injection surface is reported as an MCP-only
+integration, never simulated.
 
 ## Prerequisites
 
 - Python 3.11+ with the `keep-receipts` command installed and on `PATH`.
-- Node 22.19+ for the Pi and OpenCode package entry points.
-- At least one of Pi or OpenCode V2 installed.
+- Node 22.19+ for the Pi and OpenCode V2 package entry points.
+- At least one supported harness installed: Pi, OpenCode, Claude Code, Codex,
+  Cursor, Gemini CLI, Hermes, Grok, Factory Droid, Devin, or Antigravity.
 
-The harness package finds the runtime in this order: `KEEP_RECEIPTS_BIN`,
-`PATH`, then `~/.local/bin/keep-receipts`. Missing runtimes never block the
-harness; hooks leave native compaction untouched.
+Setup resolves the CLI runtime from `KEEP_RECEIPTS_BIN`, then
+`~/.local/bin/keep-receipts`, then stable `PATH` entries. `uv run` cache paths
+are never persisted.
 
 ## Setup
 
@@ -27,15 +30,13 @@ Apply the listed changes:
 keep-receipts setup --all --apply
 ```
 
-`--all` selects detected harnesses only. To select one, use
-`--harness pi` or `--harness opencode`. Applying is the approval step: without
-`--apply`, setup is always a dry run. A second apply reports `none` and writes
-nothing. Unselected harness files are never touched.
+`--all` selects detected harnesses only. Select one with `--harness pi`, for
+example. Applying is the approval step: without `--apply`, setup is a dry run.
+A second apply reports `none` and writes nothing. Unselected harness files are
+untouched.
 
-The default package source is the public GitHub repository:
-`git:github.com/duketopceo/keep-receipts` for Pi and
-`github:duketopceo/keep-receipts` for OpenCode. No npm publication is
-required. Override the source for a local checkout or a pinned Git ref:
+Pi and OpenCode default to public GitHub package sources and need no npm
+release. Override the source with `--package`:
 
 ```bash
 keep-receipts setup --harness pi --apply --package /path/to/keep-receipts
@@ -43,69 +44,70 @@ keep-receipts setup --harness opencode --apply \
   --package github:duketopceo/keep-receipts#v0.1.0
 ```
 
-Passing an explicit `npm:` spec for OpenCode strips that prefix. The npm
-package `@duketopceo/keep-receipts` is not published yet.
+OpenCode V1 is detected from `opencode --version`. It receives the static MCP
+server entry only; the V2 package is skipped. OpenCode V2 receives both the
+package and static MCP entry. An existing OpenCode `plugin` or `plugins` array
+is preserved and the owned package is added to the active shape.
 
-Setup writes only these owned locations:
+## Harness capabilities
 
-- Pi: `packages` in `~/.pi/agent/settings.json`.
-- OpenCode V2: `plugins` in `~/.config/opencode/opencode.json(c)`.
-- Ownership ledger: `~/.config/keep-receipts/install.json`.
+| Harness | Owned locations | Capture | Reinject or replace | Restore |
+|---|---|---|---|---|
+| Claude Code | Marketplace plugin `keep-receipts@keep-receipts` | PreCompact, PostCompact, Stop hooks | SessionStart(compact) pointer | Plugin MCP |
+| Codex | `~/.codex/config.toml` via CLI; `~/.codex/hooks.json` | PreCompact | SessionStart(compact) pointer | MCP |
+| Gemini CLI | `~/.gemini/settings.json` | PreCompress | None | MCP |
+| Grok | `~/.grok/config.toml` via CLI; `~/.grok/hooks/keep-receipts.json` | PreCompact | None | MCP |
+| Pi | `~/.pi/agent/settings.json` | Package `session_before_compact` | Summary replacement when host API allows | Package MCP |
+| OpenCode V2 | Active `opencode.json(c)` | Package `compaction` hook | Summary replacement when hook fires | MCP |
+| OpenCode V1 | Active `opencode.json(c)` | None | None | MCP |
+| Cursor | `~/.cursor/mcp.json` | None | None | MCP |
+| Hermes | `~/.hermes/config.yaml` via CLI | None | None | MCP |
+| Factory Droid | `~/.factory/mcp.json` | None | None | MCP |
+| Devin | `~/.config/devin/mcp_config.json` | None | None | MCP |
+| Antigravity | `~/.gemini/config/mcp_config.json` | None | None | MCP |
 
-Existing JSONC comments and trailing commas are accepted. The file is rewritten
-as valid JSON with unrelated entries preserved. Malformed configs fail before
-any harness is changed.
+Claude Code is augment tier: its built-in summarizer still runs. Codex hooks
+capture receipts and inject a bounded pointer after compaction. Gemini and Grok
+capture receipts and expose them through MCP, without automatic pointer
+injection. Cursor, Hermes, Droid, Devin, and Antigravity are MCP restore only.
+
+Codex, Grok, and Hermes MCP entries are managed through their own CLIs. Setup
+uses `codex mcp add`, `grok mcp add --scope user`, and `hermes mcp add` with a
+2-second Hermes connect timeout. If the CLI fails, setup rolls back config
+changes.
+
+Direct JSON harnesses preserve unrelated keys and MCP entries. Gemini and
+Codex hook setup preserves existing hook groups. Grok owns one dedicated hook
+file and refuses to overwrite an unknown file already present at that path.
+Package harnesses preserve unrelated config and user packages.
+
+Setup writes ownership metadata to `~/.config/keep-receipts/install.json`.
+Existing user registrations are never claimed. Uninstall removes only owned
+components.
 
 ## Check and remove
 
 ```bash
 keep-receipts doctor
-PROJECT_ID=$(keep-receipts project-id)
-keep-receipts status --project "$PROJECT_ID"
-keep-receipts list --project "$PROJECT_ID"
-keep-receipts search "needle" --project "$PROJECT_ID"
-keep-receipts restore "$RECEIPT_ID" --project "$PROJECT_ID"
+keep-receipts status
+keep-receipts list
+keep-receipts search "needle"
+keep-receipts restore "$RECEIPT_ID"
 keep-receipts uninstall --harness pi --dry-run
 keep-receipts uninstall --harness pi
 ```
 
-Harness hooks derive the project ID from the session working directory:
-lowercased directory basename, up to 32 characters, plus a 12-character SHA-256
-suffix. Run `keep-receipts project-id` in that directory to get the exact ID.
-Use `--cwd PATH` for another directory. Pass the same `--project "$PROJECT_ID"`
-to `status`, `list`, `search`, and `restore`; a hand-written name such as
-`my-project` will not match.
+Packaged hooks from the CLI store receipts under `project=default`, which is
+the default for the static MCP server and the commands above. Direct CLI calls
+can use another project: run `keep-receipts project-id --cwd DIR`, then pass
+`--project ID` to `compact`, `status`, `list`, `search`, `restore`, or
+`mcp serve`. The MCP server is project-scoped, so its configured `--project`
+must match the stored receipts.
 
 `doctor` checks the runtime, MCP command, store readability, auth source,
 harness detection, and managed registrations. It prints the auth source, never
-a key value. `status` lists only harnesses whose owned package is still present
-in its config, plus any missing harnesses. `uninstall` removes only package
-entries recorded in the ownership ledger. A package added
-by hand is left alone.
-
-## What each harness registers
-
-- **Pi**: the extension registers the project-bound `keep-receipts` MCP server
-  and replaces compaction through `session_before_compact`. A successful call
-  returns the Keep Receipts summary, the original kept-entry boundary, and token
-  count. It reads OpenRouter auth from Pi's model registry when exposed and
-  passes it only through the child process environment.
-- **OpenCode V2**: the plugin registers a project-bound MCP server with the V2
-  MCP transform and hooks `compaction`. It sets `event.result.summary` only
-  after a successful CLI call.
-
-Both share one local SQLite store and record `harness` on each receipt. Search
-is project-scoped by default. Cross-project search requires both the CLI flag
-and explicit config opt-in:
-
-```json
-{
-  "cross_project_search": true
-}
-```
-
-Then run `keep-receipts search "needle" --all-projects`. MCP search stays
-project-bound.
+a key value. `status` lists harnesses whose owned package or components are
+still present, plus missing harnesses.
 
 ## Auth and failure behavior
 
@@ -115,10 +117,12 @@ Keep Receipts uses heuristic scoring. Keys are never written to harness
 settings, receipts, logs, or command arguments.
 
 Every hook is fail-open. Missing runtime, timeout, malformed input, or any hook
-error returns no replacement result, so native compaction continues.
+error returns no replacement result, so native compaction continues. Hook
+timeouts are bounded by `KEEP_RECEIPTS_HOOK_TIMEOUT` (default 12 seconds,
+clamped to 25).
 
 ## Agent-guided setup
 
 An agent should run the deterministic commands above and show the dry-run
-output before asking for approval. It must not hand-edit Pi or OpenCode config
-files.
+output before asking for approval. It must not hand-edit harness config files.
+Inspect registrations with `status` and `doctor`; never print credential values.
