@@ -33,7 +33,7 @@ jobs:
           # Blood publishes prebuilt toolchains for these three targets only.
           - { os: linux, arch: x86_64, runner: ubuntu-24.04, archive: tar.gz, blood: true }
           - { os: linux, arch: arm64, runner: ubuntu-24.04-arm, archive: tar.gz, blood: true }
-          - { os: macos, arch: arm64, runner: macos-14, archive: tar.gz, blood: true }
+          - { os: macos, arch: arm64, runner: macos-15, archive: tar.gz, blood: true }
           # No prebuilt Blood toolchain: ship the Python fallback shell only.
           - { os: macos, arch: x86_64, runner: macos-15-intel, archive: tar.gz, blood: false }
           - { os: windows, arch: x86_64, runner: windows-2022, archive: zip, blood: false }
