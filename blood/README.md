@@ -70,10 +70,25 @@ Verified:
   new offline fixtures (13-19) against the Python shell stages. The offline
   comparison checks the full expected JSON, including stage stats, scores,
   pin sources, and rendered text.
+- Local generated-transcript probe: `python3 blood/tools/probe_takeover.py`
+  passes 4/4 cases (5k, 30k, 110k, and 110k plus giant unicode, collapsed
+  logs, and secret-shaped fixtures). It compares decisions, tokens, stage
+  stats, pins, and redacted rendered text against the Python heuristic path.
+  It does not exercise live model scoring or receipt-store metadata.
 
 See [PARITY-STATUS.md](PARITY-STATUS.md) for the exact claim boundary, known
 untested cases, and verification commands. CI and release run `blood test`,
 the release build, and fixture smoke checks.
+
+## Bloody receipt
+
+Plain ASCII artwork lives in [art/receipts-are-bloody.txt](art/receipts-are-bloody.txt).
+
+```sh
+cat blood/art/receipts-are-bloody.txt
+python3 blood/tools/bloody_receipt.py             # red accents on a TTY
+python3 blood/tools/bloody_receipt.py --color never
+```
 
 ## Build and verify
 

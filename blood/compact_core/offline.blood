@@ -856,7 +856,7 @@ fn parse_raw_spans(root: std.json.Value) -> Vec<support.Span> fails { support.Ba
 
 pub fn run_offline(root: std.json.Value)
         -> std.json.Value fails { support.BadInput, std.json.Bad } {
-    let budget = support.as_u64(support.field(root.clone(), "budget_tokens")?)? 
+    let budget = support.as_u64(support.field(root.clone(), "budget_tokens")?)?
     let tail_keep = match support.opt_field(root.clone(), "tail_keep") {
         .Some(v) => support.as_u64(v)?,
         .None => 4u64,

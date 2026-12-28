@@ -17,8 +17,15 @@ Last updated: 2026-12-28. This file is the claim boundary.
 - **Offline stage coverage:** full expected JSON is compared, including
   `prefilter`, `narrowing`, `pins`, `scores`, token counts, span text, and
   rendered output. Floats compare within `1e-6`; `stats.ratio` within `0.001`.
+- **Local generated-transcript probe: 4/4** (`python3 blood/tools/probe_takeover.py`
+  from the repository root, aarch64). Cases cover 5k, 30k, 110k, and 110k plus
+  giant unicode, collapsed logs, and secret-shaped fixtures. Decisions, tokens,
+  prefilter, narrowing, pins, and redacted rendered text match the Python
+  heuristic path exactly. The giant case splits 594 raw spans into 611, flags
+  one secret-shaped span, and verifies redaction changes Blood's rendered text.
 - Blood's own test suite passes 2 tests: the pre-scored contract and an
-  offline-mode raw-span run.
+  offline-mode raw-span run. Release, guard, underflow guard, and ASan lanes
+  pass 2/2.
 - The reference (`tools/reference.py`) was written from the upstream
   `compact.py` and `spans.py` source, not copied from upstream.
 - Comparison is semantic: `kept_ids`, `dropped_ids`, tombstone ranges
@@ -36,6 +43,14 @@ medium, tail-keep zero with pins) plus 1 malformed-input fixture.
 - Offline Blood mode is parity-tested but is **not wired into the Python CLI
   pipeline**. The CLI still runs its deterministic stages in Python and calls
   Blood only in pre-scored mode.
+- The generated-transcript probe compares Python's rendered text after
+  redaction against Blood's rendered text after the same Python redaction.
+  Blood's offline output is not redacted by Blood. Offline mode still receives
+  raw span text and can score secret-shaped spans, so redaction must stay in
+  the Python shell before display or storage.
+- Store metadata for giant-span restore is still produced by Python stages.
+  A full takeover would need Blood to expose split/collapse metadata or keep
+  Python mapping spans for tombstone storage. That integration does not exist.
 - Redaction, transcript segmentation, highlight extraction, decision-model
   scoring, API keys, network calls, SQLite, span store, MCP restore, and
   harness adapters remain Python and are outside these fixtures.
@@ -55,6 +70,13 @@ Python 3.11+, stdlib only, no network or API key. From `blood/`:
 
 ```sh
 python3 tools/parity.py   # current reference + Python-shell stages: 19/19
+```
+
+From the repository root, rebuild `blood/compact-core`, then run the
+generated-transcript probe:
+
+```sh
+python3 blood/tools/probe_takeover.py   # synthetic full-path heuristic probe: 4/4
 ```
 
 Historical upstream parity:
