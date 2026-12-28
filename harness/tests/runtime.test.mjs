@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -94,4 +94,67 @@ test("compact fails open when child closes stdin early", async () => {
     timeoutMs: 2000,
   });
   assert.equal(out.ok, false);
+});
+
+test("messages skip reasoning blocks and normalize Pi tool results", () => {
+  const rows = serializeMessages([
+    {
+      role: "assistant",
+      content: [
+        { type: "reasoning", text: "private reasoning" },
+        { type: "thinking", text: "private thinking" },
+        { type: "text", text: "visible answer" },
+      ],
+    },
+    { role: "toolResult", content: [{ type: "text", text: "tool output" }] },
+  ]);
+  assert.deepEqual(rows, [
+    { role: "assistant", content: "visible answer" },
+    { role: "tool", content: "tool output" },
+  ]);
+  assert.deepEqual(serializeMessages([
+    { role: "assistant", content: [{ type: "reasoning", text: "hidden" }] },
+  ]), []);
+});
+
+test("oversized messages split without losing text", () => {
+  const original = "a".repeat(200_000) + "TAIL-MARKER";
+  const rows = serializeMessages([{ role: "tool", content: original }]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows.map((row) => row.content).join(""), original);
+  assert.ok(rows.at(-1).content.endsWith("TAIL-MARKER"));
+});
+
+test("timeout escalates to SIGKILL without delaying the fail-open result", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "kr-timeout-"));
+  const pidFile = path.join(dir, "child.pid");
+  const runtime = runtimeScript(`
+    const fs = require("node:fs");
+    fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+    process.on("SIGTERM", () => {});
+    setInterval(() => {}, 1000);
+  `);
+  const out = await compact({
+    runtime,
+    messages: [{ role: "user", content: "x" }],
+    harness: "pi",
+    project: "p",
+    timeoutMs: 500,
+  });
+  assert.deepEqual(out, { ok: false, error: "timeout" });
+  const pid = Number(readFileSync(pidFile, "utf8"));
+  const isAlive = () => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  assert.equal(isAlive(), true);
+  const deadline = Date.now() + 3000;
+  while (isAlive() && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.equal(isAlive(), false);
 });

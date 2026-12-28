@@ -23,7 +23,8 @@ export default function keepReceiptsPi(pi) {
   const loadCwd = process.cwd();
   const mcpProject = projectId(loadCwd);
   const runtime = findRuntime();
-  if (runtime && typeof pi.registerMcpServer === "function") {
+  const hasMcp = typeof pi.registerMcpServer === "function";
+  if (runtime && hasMcp) {
     try {
       pi.registerMcpServer("keep-receipts", {
         command: runtime,
@@ -37,8 +38,14 @@ export default function keepReceiptsPi(pi) {
   pi.on("session_before_compact", async (event, ctx) => {
     try {
       const prep = event?.preparation;
-      if (!runtime || !prep || !prep.firstKeptEntryId) return;
+      if (!runtime || !hasMcp || !prep || !prep.firstKeptEntryId) return;
+      const previousSummary = typeof prep.previousSummary === "string"
+        ? prep.previousSummary
+        : "";
       const messages = [
+        ...(previousSummary.trim()
+          ? [{ role: "assistant", content: previousSummary }]
+          : []),
         ...(prep.messagesToSummarize || []),
         ...(prep.turnPrefixMessages || []),
       ];

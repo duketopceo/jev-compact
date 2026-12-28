@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -38,6 +39,20 @@ class CliError(Exception):
 def _default_store() -> Path:
     from mcp_restore.store import default_store_path
     return default_store_path()
+
+
+def project_id(cwd: str) -> str:
+    resolved = os.path.abspath(os.path.expanduser(cwd))
+    name = re.sub(r"[^a-z0-9_-]+", "-",
+                  os.path.basename(resolved).lower()) or "project"
+    digest = hashlib.sha256(resolved.encode("utf-8")).hexdigest()[:12]
+    return f"{name[:32]}-{digest}"
+
+
+def _project_id(args: argparse.Namespace) -> int:
+    cwd = str(args.cwd) if args.cwd is not None else os.getcwd()
+    print(project_id(cwd))
+    return 0
 
 
 def _config_path() -> Path:
@@ -391,6 +406,8 @@ def _status(args: argparse.Namespace) -> int:
             print(f"receipts\t{name}\t{count}")
         for name in sorted(payload["harnesses"]):
             print(f"harness\t{name}\tinstalled")
+        for name in sorted(payload.get("missing", [])):
+            print(f"harness\t{name}\tmissing")
     return 0
 
 
@@ -475,6 +492,10 @@ def _parser() -> argparse.ArgumentParser:
     su.add_argument("--apply", action="store_true",
                     help="write the displayed changes")
     su.set_defaults(func=_setup)
+
+    pid = sub.add_parser("project-id", help="print the project ID for a directory")
+    pid.add_argument("--cwd", type=Path, default=None)
+    pid.set_defaults(func=_project_id)
 
     dr = sub.add_parser("doctor", help="check runtime, store, auth, and harnesses")
     dr.add_argument("--store", type=Path, default=_default_store())

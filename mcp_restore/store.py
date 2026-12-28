@@ -81,32 +81,40 @@ class TombstoneStore:
             except OSError:
                 pass
         self.db.row_factory = sqlite3.Row
-        self.db.execute(
-            """CREATE TABLE IF NOT EXISTS tombstones(
-            id TEXT PRIMARY KEY, project TEXT NOT NULL, session_id TEXT NOT NULL,
-            kind TEXT NOT NULL, summary TEXT NOT NULL, verbatim TEXT NOT NULL,
-            token_count INTEGER NOT NULL, content_hash TEXT NOT NULL,
-            sensitivity TEXT NOT NULL, created_at TEXT NOT NULL,
-            superseded_by TEXT, harness TEXT NOT NULL DEFAULT 'unknown')"""
-        )
-        self.db.execute(
-            "CREATE INDEX IF NOT EXISTS idx_t_project ON tombstones(project, created_at)"
-        )
-        columns = {row["name"] for row in self.db.execute(
-            "PRAGMA table_info(tombstones)").fetchall()}
-        if "harness" not in columns:
-            self.db.execute(
-                "ALTER TABLE tombstones ADD COLUMN harness TEXT NOT NULL DEFAULT 'unknown'")
         try:
+            # Serialize schema inspection and migration across processes.
+            # Concurrent constructors otherwise race between PRAGMA and ALTER.
+            self.db.execute("BEGIN IMMEDIATE")
             self.db.execute(
-                "CREATE UNIQUE INDEX IF NOT EXISTS idx_t_content "
-                "ON tombstones(project, content_hash)"
+                """CREATE TABLE IF NOT EXISTS tombstones(
+                id TEXT PRIMARY KEY, project TEXT NOT NULL, session_id TEXT NOT NULL,
+                kind TEXT NOT NULL, summary TEXT NOT NULL, verbatim TEXT NOT NULL,
+                token_count INTEGER NOT NULL, content_hash TEXT NOT NULL,
+                sensitivity TEXT NOT NULL, created_at TEXT NOT NULL,
+                superseded_by TEXT, harness TEXT NOT NULL DEFAULT 'unknown')"""
             )
-        except sqlite3.IntegrityError:
-            # Pre-upsert store with duplicate content rows: keep working,
-            # upsert checks still dedupe new writes.
-            pass
-        self.db.commit()
+            self.db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_t_project ON tombstones(project, created_at)"
+            )
+            columns = {row["name"] for row in self.db.execute(
+                "PRAGMA table_info(tombstones)").fetchall()}
+            if "harness" not in columns:
+                self.db.execute(
+                    "ALTER TABLE tombstones ADD COLUMN harness TEXT NOT NULL DEFAULT 'unknown'")
+            try:
+                self.db.execute(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS idx_t_content "
+                    "ON tombstones(project, content_hash)"
+                )
+            except sqlite3.IntegrityError:
+                # Pre-upsert store with duplicate content rows: keep working,
+                # upsert checks still dedupe new writes.
+                pass
+            self.db.commit()
+        except BaseException:
+            self.db.rollback()
+            self.db.close()
+            raise
 
     def close(self):
         self.db.close()

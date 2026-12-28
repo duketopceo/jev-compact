@@ -6,6 +6,13 @@ import path from "node:path";
 
 const MAX_STDOUT_BYTES = 2 * 1024 * 1024;
 const MAX_MESSAGE_CHARS = 200_000;
+const KILL_GRACE_MS = 250;
+const REASONING_TYPES = new Set([
+  "reasoning",
+  "thinking",
+  "redacted-thinking",
+  "redacted_thinking",
+]);
 
 function isExecutable(file) {
   try {
@@ -65,6 +72,7 @@ function textFromContent(content) {
     if (typeof block === "string") {
       parts.push(block);
     } else if (block && typeof block === "object") {
+      if (REASONING_TYPES.has(block.type)) continue;
       if (["toolCall", "tool_call", "tool-call"].includes(block.type)) {
         const name = block.name ?? block.toolName ?? "call";
         const args = block.arguments ?? block.input ?? block.args ?? {};
@@ -81,6 +89,23 @@ function textFromContent(content) {
   return parts.join("\n");
 }
 
+function chunkText(text, limit) {
+  if (text.length <= limit) return [text];
+  const chunks = [];
+  let offset = 0;
+  while (offset < text.length) {
+    let end = Math.min(offset + limit, text.length);
+    if (end < text.length) {
+      const code = text.charCodeAt(end - 1);
+      if (code >= 0xd800 && code <= 0xdbff) end -= 1;
+    }
+    if (end <= offset) end = Math.min(offset + limit, text.length);
+    chunks.push(text.slice(offset, end));
+    offset = end;
+  }
+  return chunks;
+}
+
 export function serializeMessages(messages) {
   const rows = [];
   for (const message of Array.isArray(messages) ? messages : []) {
@@ -90,13 +115,16 @@ export function serializeMessages(messages) {
       : message.info && typeof message.info === "object"
         ? message.info
         : message;
-    const role = String(source.role || message.role || "other");
+    const rawRole = String(source.role || message.role || "other");
+    const role = rawRole === "toolResult" ? "tool" : rawRole;
     const text = textFromContent(
       source.content ?? message.content ?? source.parts ?? message.parts
         ?? source.text ?? message.text,
     );
     if (!text.trim()) continue;
-    rows.push({ role, content: text.slice(0, MAX_MESSAGE_CHARS) });
+    for (const chunk of chunkText(text, MAX_MESSAGE_CHARS)) {
+      rows.push({ role, content: chunk });
+    }
   }
   return rows;
 }
@@ -108,11 +136,13 @@ export function compact({ runtime, messages, harness, cwd = process.cwd(), env =
   const targetProject = project || projectId(cwd);
   return new Promise((resolve) => {
     const args = ["compact", "--stdin", "--hook", "--harness", harness, "--project", targetProject];
-    const child = spawn(runtime, args, {
+    const spawnOptions = {
       cwd,
       env: { ...process.env, ...env },
       stdio: ["pipe", "pipe", "ignore"],
-    });
+    };
+    if (process.platform !== "win32") spawnOptions.detached = true;
+    const child = spawn(runtime, args, spawnOptions);
     let stdout = "";
     let settled = false;
     let totalBytes = 0;
@@ -122,8 +152,46 @@ export function compact({ runtime, messages, harness, cwd = process.cwd(), env =
       clearTimeout(timer);
       resolve(value);
     };
+    const signalChild = (signal) => {
+      if (!child.pid) return;
+      try {
+        if (process.platform !== "win32") {
+          try {
+            process.kill(-child.pid, signal);
+            return;
+          } catch {
+            // Fall back to the direct child when the process group is gone.
+          }
+        }
+        child.kill(signal);
+      } catch {
+        // The child may have exited between the liveness check and the signal.
+      }
+    };
+    const stopChild = () => {
+      try {
+        child.stdin?.destroy();
+      } catch {
+        // Stream may already be closed.
+      }
+      try {
+        child.stdout?.destroy();
+      } catch {
+        // Stream may already be closed.
+      }
+      signalChild("SIGTERM");
+      const killTimer = setTimeout(() => {
+        signalChild("SIGKILL");
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          // Process already exited.
+        }
+      }, KILL_GRACE_MS);
+      killTimer.unref?.();
+    };
     const timer = setTimeout(() => {
-      child.kill("SIGTERM");
+      stopChild();
       finish({ ok: false, error: "timeout" });
     }, timeoutMs);
     child.stdout.setEncoding("utf8");
@@ -131,18 +199,24 @@ export function compact({ runtime, messages, harness, cwd = process.cwd(), env =
       if (settled) return;
       totalBytes += Buffer.byteLength(chunk);
       if (totalBytes > MAX_STDOUT_BYTES) {
-        child.kill("SIGTERM");
+        stopChild();
         finish({ ok: false, error: "output_too_large" });
         return;
       }
       stdout += chunk;
     });
     child.stdin.on("error", () => {
-      child.kill("SIGTERM");
+      if (settled) return;
+      stopChild();
       finish({ ok: false, error: "stdin_failed" });
     });
-    child.on("error", () => finish({ ok: false, error: "spawn_failed" }));
+    child.on("error", () => {
+      if (settled) return;
+      stopChild();
+      finish({ ok: false, error: "spawn_failed" });
+    });
     child.on("close", (code) => {
+      if (settled) return;
       if (code !== 0) {
         finish({ ok: false, error: "cli_failed" });
         return;

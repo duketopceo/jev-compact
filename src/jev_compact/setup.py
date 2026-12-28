@@ -6,9 +6,12 @@ import os
 import shutil
 import subprocess
 import tempfile
-from dataclasses import dataclass
+import time
+from contextlib import contextmanager
+from copy import deepcopy
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Callable, Iterator
 
 SUPPORTED = ("pi", "opencode")
 DEFAULT_PACKAGE = "npm:@duketopceo/keep-receipts"
@@ -58,6 +61,40 @@ def _ledger_path(home: Path) -> Path:
     return home / ".config" / "keep-receipts" / "install.json"
 
 
+@contextmanager
+def _ledger_lock(home: Path) -> Iterator[None]:
+    lock_path = _ledger_path(home).with_name("install.lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() == 0:
+                handle.write(b"\0")
+                handle.flush()
+            while True:
+                try:
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    time.sleep(0.05)
+            try:
+                yield
+            finally:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
 def _string_end(text: str, index: int) -> int:
     index += 1
     while index < len(text):
@@ -86,12 +123,12 @@ def _strip_jsonc_comments(text: str) -> str:
                 i += 1
             continue
         if ch == "/" and i + 1 < len(text) and text[i + 1] == "*":
-            i += 2
-            while i + 1 < len(text) and text[i:i + 2] != "*/":
-                if text[i] in "\r\n":
-                    out.append(text[i])
-                i += 1
-            i += 2
+            end = text.find("*/", i + 2)
+            if end < 0:
+                raise ValueError("unterminated block comment")
+            for comment_char in text[i + 2:end]:
+                out.append(comment_char if comment_char in "\r\n" else " ")
+            i = end + 2
             continue
         out.append(ch)
         i += 1
@@ -132,7 +169,7 @@ def _read_json(path: Path) -> dict:
         if path.suffix == ".jsonc":
             text = _strip_jsonc(text)
         value = json.loads(text)
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
         raise SetupError(f"cannot read config {path}: {exc}") from exc
     if not isinstance(value, dict):
         raise SetupError(f"config {path} must be a JSON object")
@@ -184,11 +221,16 @@ def _package_for(name: str, package: str) -> str:
     return package
 
 
-def _has_package(data: dict, harness: Harness, package: str) -> bool:
+def _package_entries(data: dict, harness: Harness) -> list:
     entries = data.get(harness.package_key, [])
     if not isinstance(entries, list):
         raise SetupError(
             f"config {harness.settings_path} has non-list {harness.package_key}")
+    return entries
+
+
+def _has_package(data: dict, harness: Harness, package: str) -> bool:
+    entries = _package_entries(data, harness)
     return any(_entry_source(e, harness.source_field) == package for e in entries)
 
 
@@ -232,15 +274,55 @@ def _selected(home: Path, env: dict[str, str], all_supported: bool,
     return selected
 
 
+def _planned_removals(name: str, h: Harness, record: object) -> list[dict]:
+    if not isinstance(record, dict):
+        return []
+    previous_config = record.get("config")
+    if not isinstance(previous_config, str) or not previous_config:
+        return []
+    if previous_config == str(h.settings_path):
+        return []
+    old_path = Path(previous_config)
+    if not old_path.is_file():
+        return []
+    old_data = _read_json(old_path)
+    old_h = replace(h, settings_path=old_path)
+    _package_entries(old_data, old_h)
+    changes = []
+    seen = set()
+    for package in _record_packages(record):
+        if package in seen:
+            continue
+        seen.add(package)
+        if _has_package(old_data, old_h, package):
+            changes.append({
+                "harness": name,
+                "config": str(old_path),
+                "package": package,
+                "action": "remove",
+            })
+    return changes
+
+
+def _ledger_harnesses(ledger: dict) -> dict:
+    owned = ledger.get("harnesses", {})
+    if not isinstance(owned, dict):
+        raise SetupError("invalid ownership ledger")
+    return owned
+
+
 def plan(home: Path, env: dict[str, str], *, all_supported: bool,
          names: list[str] | None, package: str) -> list[dict]:
     changes = []
     specs = harnesses(home, env)
+    ledger = _read_json(_ledger_path(home))
+    owned = _ledger_harnesses(ledger)
     for name in _selected(home, env, all_supported, names):
         h = specs[name]
         data = _read_json(h.settings_path)
         spec = _package_for(name, package)
         exists = _has_package(data, h, spec)
+        changes.extend(_planned_removals(name, h, owned.get(name)))
         changes.append({
             "harness": name,
             "config": str(h.settings_path),
@@ -252,52 +334,106 @@ def plan(home: Path, env: dict[str, str], *, all_supported: bool,
 
 def apply(home: Path, env: dict[str, str], *, all_supported: bool,
           names: list[str] | None, package: str) -> list[dict]:
+    with _ledger_lock(home):
+        return _apply_locked(
+            home, env, all_supported=all_supported, names=names, package=package)
+
+
+def _apply_locked(home: Path, env: dict[str, str], *, all_supported: bool,
+                  names: list[str] | None, package: str) -> list[dict]:
     changes = plan(home, env, all_supported=all_supported, names=names,
                    package=package)
     specs = harnesses(home, env)
-    ledger = _read_json(_ledger_path(home))
+    ledger_path = _ledger_path(home)
+    ledger = _read_json(ledger_path)
     owned = ledger.setdefault("harnesses", {})
+    if not isinstance(owned, dict):
+        raise SetupError("invalid ownership ledger")
+    removals: dict[str, list[dict]] = {}
+    for change in changes:
+        if change["action"] == "remove":
+            removals.setdefault(change["harness"], []).append(change)
     wrote = False
     for change in changes:
-        if change["action"] == "none":
+        if change["action"] == "remove":
             continue
-        h = specs[change["harness"]]
+        name = change["harness"]
+        h = specs[name]
         spec = change["package"]
-        data = _read_json(h.settings_path)
-        if not _has_package(data, h, spec):
-            previous = owned.get(h.name)
-            packages = _record_packages(previous)
-            previous_config = previous.get("config") if isinstance(previous, dict) else None
-            if previous_config and previous_config != str(h.settings_path):
-                old_path = Path(previous_config)
-                if old_path.is_file():
-                    old_data = _read_json(old_path)
-                    old_changed = False
-                    for item in packages:
-                        if _remove_package(old_data, h, item):
-                            old_changed = True
-                    if old_changed:
-                        _write_json(old_path, old_data)
-                packages = []
-            _add_package(data, h, spec)
-            _write_json(h.settings_path, data)
-            if spec not in packages:
-                packages.append(spec)
-            owned[h.name] = {"config": str(h.settings_path),
-                             "packages": packages}
-            _write_json(_ledger_path(home), ledger)
+        planned_removals = removals.get(name, [])
+        if change["action"] == "none" and not planned_removals:
+            continue
+        previous = owned.get(name)
+        previous_config = (previous.get("config")
+                           if isinstance(previous, dict) else None)
+        if not isinstance(previous_config, str):
+            previous_config = None
+        path_changed = bool(
+            previous_config and previous_config != str(h.settings_path))
+        old_path: Path | None = None
+        old_original: dict | None = None
+        old_changed = False
+        target_original: dict | None = None
+        target_changed = False
+        try:
+            if planned_removals:
+                old_path = Path(planned_removals[0]["config"])
+                old_original = _read_json(old_path)
+                old_data = deepcopy(old_original)
+                old_h = replace(h, settings_path=old_path)
+                for removal in planned_removals:
+                    _remove_package(old_data, old_h, removal["package"])
+                _write_json(old_path, old_data)
+                old_changed = True
+            if change["action"] == "add":
+                target_original = _read_json(h.settings_path)
+                target_data = deepcopy(target_original)
+                _add_package(target_data, h, spec)
+                _write_json(h.settings_path, target_data)
+                target_changed = True
+                packages = [] if path_changed else _record_packages(previous)
+                if spec not in packages:
+                    packages.append(spec)
+                owned[name] = {
+                    "config": str(h.settings_path),
+                    "packages": packages,
+                }
+            else:
+                owned.pop(name, None)
+            _write_json(ledger_path, ledger)
             wrote = True
-    if not wrote and not _ledger_path(home).exists():
-        _write_json(_ledger_path(home), ledger)
+        except BaseException:
+            if old_changed and old_path is not None and old_original is not None:
+                try:
+                    _write_json(old_path, old_original)
+                except OSError:
+                    pass
+            if target_changed and target_original is not None:
+                try:
+                    _write_json(h.settings_path, target_original)
+                except OSError:
+                    pass
+            raise
+    if not wrote and not ledger_path.exists():
+        _write_json(ledger_path, ledger)
     return changes
 
 
 def uninstall(home: Path, harness: str, *, dry_run: bool = False) -> str:
     if harness not in SUPPORTED:
         raise SetupError(f"unsupported harness: {harness}")
+    if dry_run:
+        return _uninstall_locked(home, harness, dry_run=True)
+    with _ledger_lock(home):
+        return _uninstall_locked(home, harness, dry_run=False)
+
+
+def _uninstall_locked(home: Path, harness: str, *, dry_run: bool) -> str:
     ledger_path = _ledger_path(home)
     ledger = _read_json(ledger_path)
     owned = ledger.get("harnesses", {})
+    if not isinstance(owned, dict):
+        raise SetupError("invalid ownership ledger")
     record = owned.get(harness)
     if not isinstance(record, dict):
         return "unchanged"
@@ -323,13 +459,65 @@ def uninstall(home: Path, harness: str, *, dry_run: bool = False) -> str:
     return "removed" if changed else "unchanged"
 
 
-def status(home: Path, store: TombstoneStore) -> dict:
+def _registration_state(home: Path, env: dict[str, str]) -> dict:
     ledger = _read_json(_ledger_path(home))
-    stats = store.stats()
+    owned = ledger.get("harnesses", {})
+    if not isinstance(owned, dict):
+        return {
+            "owned": {},
+            "present": [],
+            "missing": [],
+            "error": "invalid ownership ledger",
+        }
+    if not owned:
+        return {"owned": {}, "present": [], "missing": [], "error": None}
+    specs = harnesses(home, env)
+    present = []
+    missing = []
+    for name, record in owned.items():
+        h = specs.get(name)
+        if not isinstance(record, dict) or h is None:
+            missing.append(str(name))
+            continue
+        path = Path(str(record.get("config", "")))
+        packages = _record_packages(record)
+        installed = False
+        if path.is_file() and packages:
+            try:
+                data = _read_json(path)
+                installed = all(
+                    _has_package(data, h, package) for package in packages)
+            except SetupError:
+                installed = False
+        if installed:
+            present.append(str(name))
+        else:
+            missing.append(str(name))
     return {
-        "harnesses": ledger.get("harnesses", {}),
+        "owned": owned,
+        "present": present,
+        "missing": missing,
+        "error": None,
+    }
+
+
+def status(home: Path, store: TombstoneStore,
+           env: dict[str, str] | None = None) -> dict:
+    state = _registration_state(
+        home, dict(os.environ) if env is None else env)
+    stats = store.stats()
+    present = set(state["present"])
+    payload = {
+        "harnesses": {
+            name: record for name, record in state["owned"].items()
+            if name in present
+        },
+        "missing": sorted(state["missing"]),
         "store": stats,
     }
+    if state["error"]:
+        payload["error"] = state["error"]
+    return payload
 
 
 def _mcp_health(runtime: str | None) -> tuple[bool, str]:
@@ -362,34 +550,16 @@ def find_runtime(home: Path, env: dict[str, str]) -> str | None:
     return None
 
 
-def _managed_registrations(home: Path, env: dict[str, str]) -> tuple[bool, str]:
-    ledger = _read_json(_ledger_path(home))
-    owned = ledger.get("harnesses", {})
-    if not owned:
+def _managed_registrations(
+        home: Path, env: dict[str, str]) -> tuple[bool, str]:
+    state = _registration_state(home, env)
+    if state["error"]:
+        return False, state["error"]
+    if not state["owned"]:
         return True, "none"
-    if not isinstance(owned, dict):
-        return False, "invalid ownership ledger"
-    specs = harnesses(home, env)
-    missing = []
-    for name, record in owned.items():
-        h = specs.get(name)
-        if not isinstance(record, dict) or h is None:
-            missing.append(str(name))
-            continue
-        path = Path(str(record.get("config", "")))
-        packages = _record_packages(record)
-        present = False
-        if path.is_file() and packages:
-            try:
-                data = _read_json(path)
-                present = all(_has_package(data, h, package) for package in packages)
-            except SetupError:
-                present = False
-        if not present:
-            missing.append(str(name))
-    if missing:
-        return False, "missing: " + ", ".join(sorted(missing))
-    return True, "present: " + ", ".join(sorted(str(name) for name in owned))
+    if state["missing"]:
+        return False, "missing: " + ", ".join(sorted(state["missing"]))
+    return True, "present: " + ", ".join(sorted(state["present"]))
 
 
 def doctor(home: Path, env: dict[str, str],

@@ -6,7 +6,7 @@ OpenCode V1 are not changed by this installer.
 ## Prerequisites
 
 - Python 3.11+ with the `keep-receipts` command installed and on `PATH`.
-- Node 20+ for the Pi and OpenCode package entry points.
+- Node 22.19+ for the Pi and OpenCode package entry points.
 - At least one of Pi or OpenCode V2 installed.
 
 The harness package finds the runtime in this order: `KEEP_RECEIPTS_BIN`,
@@ -54,15 +54,27 @@ any harness is changed.
 
 ```bash
 keep-receipts doctor
-keep-receipts status --project my-project
+PROJECT_ID=$(keep-receipts project-id)
+keep-receipts status --project "$PROJECT_ID"
+keep-receipts list --project "$PROJECT_ID"
+keep-receipts search "needle" --project "$PROJECT_ID"
+keep-receipts restore "$RECEIPT_ID" --project "$PROJECT_ID"
 keep-receipts uninstall --harness pi --dry-run
 keep-receipts uninstall --harness pi
 ```
 
+Harness hooks derive the project ID from the session working directory:
+lowercased directory basename, up to 32 characters, plus a 12-character SHA-256
+suffix. Run `keep-receipts project-id` in that directory to get the exact ID.
+Use `--cwd PATH` for another directory. Pass the same `--project "$PROJECT_ID"`
+to `status`, `list`, `search`, and `restore`; a hand-written name such as
+`my-project` will not match.
+
 `doctor` checks the runtime, MCP command, store readability, auth source,
 harness detection, and managed registrations. It prints the auth source, never
-a key value. `uninstall` removes only package entries recorded in the ownership
-ledger. A package added
+a key value. `status` lists only harnesses whose owned package is still present
+in its config, plus any missing harnesses. `uninstall` removes only package
+entries recorded in the ownership ledger. A package added
 by hand is left alone.
 
 ## What each harness registers

@@ -23,7 +23,7 @@
     "test": "node --test harness/tests/*.test.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.19.0"
   },
   "dependencies": {
     "@opencode/plugin": "^2.6.7"

@@ -5,11 +5,15 @@ import sqlite3
 import stat
 import subprocess
 import sys
+import threading
 from pathlib import Path
+
+import pytest
 
 
 from jev_compact import auth, setup
 from jev_compact import keep_cli as cli
+import mcp_restore.store as store_module
 from mcp_restore.server import RestoreServer
 from mcp_restore.store import TombstoneStore, default_store_path
 
@@ -69,6 +73,75 @@ def test_store_migrates_existing_database_with_unknown_harness(tmp_path):
         assert store.list()["results"][0]["harness"] == "unknown"
     finally:
         store.close()
+
+
+def test_store_serializes_concurrent_schema_migration(tmp_path, monkeypatch):
+    path = tmp_path / "old-concurrent.db"
+    con = sqlite3.connect(path)
+    con.execute(
+        "CREATE TABLE tombstones(id TEXT PRIMARY KEY, project TEXT NOT NULL, "
+        "session_id TEXT NOT NULL, kind TEXT NOT NULL, summary TEXT NOT NULL, "
+        "verbatim TEXT NOT NULL, token_count INTEGER NOT NULL, content_hash TEXT NOT NULL, "
+        "sensitivity TEXT NOT NULL, created_at TEXT NOT NULL, superseded_by TEXT)")
+    con.commit()
+    con.close()
+
+    barrier = threading.Barrier(2)
+    real_connect = sqlite3.connect
+
+    class FinishedCursor:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def fetchall(self):
+            return self._rows
+
+    class CoordinatedConnection:
+        def __init__(self, real):
+            self._real = real
+
+        def __getattr__(self, name):
+            return getattr(self._real, name)
+
+        def __setattr__(self, name, value):
+            if name == "_real":
+                object.__setattr__(self, name, value)
+            else:
+                setattr(self._real, name, value)
+
+        def execute(self, sql, *args, **kwargs):
+            if "PRAGMA table_info" in sql and not self._real.in_transaction:
+                rows = self._real.execute(sql, *args, **kwargs).fetchall()
+                barrier.wait(timeout=5)
+                return FinishedCursor(rows)
+            return self._real.execute(sql, *args, **kwargs)
+
+    def coordinated_connect(*args, **kwargs):
+        return CoordinatedConnection(real_connect(*args, **kwargs))
+
+    monkeypatch.setattr(store_module.sqlite3, "connect", coordinated_connect)
+    verified = []
+    errors = []
+
+    def migrate():
+        try:
+            store = TombstoneStore(path, project="alpha")
+            try:
+                verified.append(store.list()["total"] == 0)
+            finally:
+                store.close()
+        except BaseException as error:
+            errors.append(error)
+
+    threads = [threading.Thread(target=migrate) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert not errors, errors
+    assert len(verified) == 2
+    assert all(verified)
+    assert all(not thread.is_alive() for thread in threads)
 
 
 def test_store_tracks_harness_and_cross_project_opt_in(tmp_path):
@@ -235,6 +308,21 @@ def test_status_reports_installed_harness_and_recorded_receipts(tmp_path):
     assert plain.returncode == 0, plain.stderr
     assert "receipts\tpi\t" in plain.stdout
     assert "harness\tpi\tinstalled" in plain.stdout
+    pi_path = home / ".pi" / "agent" / "settings.json"
+    pi_data = json.loads(pi_path.read_text())
+    pi_data["packages"] = []
+    pi_path.write_text(json.dumps(pi_data), encoding="utf-8")
+    missing = _run("status", "--json", "--store", str(store_path),
+                   "--project", "demo", home=home)
+    assert missing.returncode == 0, missing.stderr
+    missing_payload = json.loads(missing.stdout)
+    assert "pi" not in missing_payload["harnesses"]
+    assert missing_payload["missing"] == ["pi"]
+    missing_plain = _run("status", "--store", str(store_path),
+                         "--project", "demo", home=home)
+    assert missing_plain.returncode == 0, missing_plain.stderr
+    assert "harness\tpi\tmissing" in missing_plain.stdout
+    assert "harness\tpi\tinstalled" not in missing_plain.stdout
 
 
 def test_setup_unselected_harness_untouched_and_approval_required(tmp_path):
@@ -408,6 +496,181 @@ def test_uninstall_removes_only_first_owned_duplicate(tmp_path):
     proc = _run("uninstall", "--harness", "pi", home=home)
     assert proc.returncode == 0, proc.stderr
     assert json.loads(pi_path.read_text())["packages"] == ["user-package", PACKAGE]
+
+
+def test_project_id_matches_harness_algorithm(tmp_path):
+    assert cli.project_id("/work/my-project") == "my-project-df89743e9e13"
+    project = tmp_path / "My Project!!!"
+    project.mkdir()
+    proc = _run("project-id", "--cwd", str(project), home=tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.strip() == cli.project_id(str(project))
+    assert proc.stdout.strip().startswith("my-project-")
+    from_cwd = _run("project-id", home=tmp_path, cwd=project)
+    assert from_cwd.returncode == 0, from_cwd.stderr
+    assert from_cwd.stdout.strip() == proc.stdout.strip()
+
+
+def test_setup_rejects_malformed_jsonc_block_comments_without_writes(tmp_path):
+    home = _detectable_home(tmp_path)
+    path = home / ".config" / "opencode" / "opencode.jsonc"
+    path.write_text('{"count":1/*comment*/2}\n', encoding="utf-8")
+    proc = _run("setup", "--harness", "opencode", "--apply", home=home)
+    assert proc.returncode == 2
+    assert "cannot read config" in proc.stderr
+    assert path.read_text(encoding="utf-8") == '{"count":1/*comment*/2}\n'
+    assert not (home / ".config" / "keep-receipts" / "install.json").exists()
+    path.write_text('{"theme": "dark" /* unfinished\n', encoding="utf-8")
+    proc = _run("setup", "--harness", "opencode", "--apply", home=home)
+    assert proc.returncode == 2
+    assert "unterminated block comment" in proc.stderr
+    assert path.read_text(encoding="utf-8") == '{"theme": "dark" /* unfinished\n'
+    assert not (home / ".config" / "keep-receipts" / "install.json").exists()
+
+
+def test_setup_xdg_path_change_plans_and_applies_old_removals(tmp_path):
+    home = _detectable_home(tmp_path)
+    old_root = home / ".config"
+    old_path = old_root / "opencode" / "opencode.json"
+    applied = _run("setup", "--harness", "opencode", "--apply", home=home,
+                   extra={"XDG_CONFIG_HOME": str(old_root)})
+    assert applied.returncode == 0, applied.stderr
+    assert json.loads(old_path.read_text())["plugins"] == ["@duketopceo/keep-receipts"]
+    new_root = tmp_path / "xdg-new"
+    new_path = new_root / "opencode" / "opencode.json"
+    new_path.parent.mkdir(parents=True)
+    new_path.write_text(json.dumps({"theme": "light"}), encoding="utf-8")
+    old_before = old_path.read_text()
+    new_before = new_path.read_text()
+    dry = _run("setup", "--harness", "opencode", "--dry-run", home=home,
+               extra={"XDG_CONFIG_HOME": str(new_root)})
+    assert dry.returncode == 0, dry.stderr
+    assert f"opencode: remove @duketopceo/keep-receipts -> {old_path}" in dry.stdout
+    assert f"opencode: add @duketopceo/keep-receipts -> {new_path}" in dry.stdout
+    assert old_path.read_text() == old_before
+    assert new_path.read_text() == new_before
+    ledger_path = home / ".config" / "keep-receipts" / "install.json"
+    ledger = json.loads(ledger_path.read_text())
+    assert ledger["harnesses"]["opencode"]["config"] == str(old_path)
+    applied = _run("setup", "--harness", "opencode", "--apply", home=home,
+                   extra={"XDG_CONFIG_HOME": str(new_root)})
+    assert applied.returncode == 0, applied.stderr
+    assert json.loads(old_path.read_text())["plugins"] == []
+    assert json.loads(new_path.read_text())["plugins"] == ["@duketopceo/keep-receipts"]
+    ledger = json.loads(ledger_path.read_text())
+    assert ledger["harnesses"]["opencode"]["config"] == str(new_path)
+    assert ledger["harnesses"]["opencode"]["packages"] == ["@duketopceo/keep-receipts"]
+
+
+def test_setup_malformed_old_config_fails_before_any_write(tmp_path):
+    home = _detectable_home(tmp_path)
+    pi_path = home / ".pi" / "agent" / "settings.json"
+    old_root = home / ".config"
+    old_path = old_root / "opencode" / "opencode.json"
+    assert _run("setup", "--harness", "opencode", "--apply", home=home,
+                extra={"XDG_CONFIG_HOME": str(old_root)}).returncode == 0
+    old_path.write_text("{broken", encoding="utf-8")
+    new_root = tmp_path / "xdg-new"
+    new_path = new_root / "opencode" / "opencode.json"
+    new_path.parent.mkdir(parents=True)
+    new_path.write_text(json.dumps({"theme": "light"}), encoding="utf-8")
+    pi_before = pi_path.read_text()
+    new_before = new_path.read_text()
+    proc = _run("setup", "--harness", "pi", "--harness", "opencode",
+                "--apply", home=home,
+                extra={"XDG_CONFIG_HOME": str(new_root)})
+    assert proc.returncode == 2
+    assert "cannot read config" in proc.stderr
+    assert pi_path.read_text() == pi_before
+    assert new_path.read_text() == new_before
+    assert old_path.read_text() == "{broken"
+
+
+def test_setup_rolls_back_config_when_ledger_write_fails(tmp_path, monkeypatch):
+    home = _detectable_home(tmp_path)
+    pi_path = home / ".pi" / "agent" / "settings.json"
+    original = json.dumps({"theme": "dark"}, indent=2) + "\n"
+    pi_path.write_text(original, encoding="utf-8")
+    ledger_path = setup._ledger_path(home)
+    real_write = setup._write_json
+
+    def failing_write(path, value):
+        if path == ledger_path:
+            raise OSError("ledger write failed")
+        return real_write(path, value)
+
+    monkeypatch.setattr(setup, "_write_json", failing_write)
+    with pytest.raises(OSError):
+        setup.apply(home, _env(home), all_supported=False, names=["pi"],
+                    package=PACKAGE)
+    assert pi_path.read_text() == original
+    assert not ledger_path.exists()
+    monkeypatch.setattr(setup, "_write_json", real_write)
+    setup.apply(home, _env(home), all_supported=False, names=["pi"],
+                package=PACKAGE)
+    assert json.loads(pi_path.read_text())["packages"] == [PACKAGE]
+    ledger = json.loads(ledger_path.read_text())
+    assert ledger["harnesses"]["pi"]["packages"] == [PACKAGE]
+
+
+def test_setup_rolls_back_old_config_when_new_config_write_fails(
+        tmp_path, monkeypatch):
+    home = _detectable_home(tmp_path)
+    old_root = home / ".config"
+    old_path = old_root / "opencode" / "opencode.json"
+    assert _run("setup", "--harness", "opencode", "--apply", home=home,
+                extra={"XDG_CONFIG_HOME": str(old_root)}).returncode == 0
+    old_before = old_path.read_text()
+    ledger_path = setup._ledger_path(home)
+    ledger_before = ledger_path.read_text()
+    new_root = tmp_path / "xdg-new"
+    new_path = new_root / "opencode" / "opencode.json"
+    new_path.parent.mkdir(parents=True)
+    new_path.write_text(json.dumps({"theme": "light"}), encoding="utf-8")
+    new_before = new_path.read_text()
+    real_write = setup._write_json
+
+    def failing_write(path, value):
+        if path == new_path:
+            raise OSError("new config write failed")
+        return real_write(path, value)
+
+    monkeypatch.setattr(setup, "_write_json", failing_write)
+    env_new = _env(home, XDG_CONFIG_HOME=str(new_root))
+    with pytest.raises(OSError):
+        setup.apply(home, env_new, all_supported=False, names=["opencode"],
+                    package=PACKAGE)
+    assert old_path.read_text() == old_before
+    assert new_path.read_text() == new_before
+    assert ledger_path.read_text() == ledger_before
+
+
+def test_ledger_lock_serializes_writers(tmp_path):
+    home = tmp_path / "home"
+    entered = threading.Event()
+    release = threading.Event()
+    acquired = threading.Event()
+
+    def holder():
+        with setup._ledger_lock(home):
+            entered.set()
+            release.wait(timeout=5)
+
+    def waiter():
+        with setup._ledger_lock(home):
+            acquired.set()
+
+    first = threading.Thread(target=holder)
+    second = threading.Thread(target=waiter)
+    first.start()
+    assert entered.wait(timeout=2)
+    second.start()
+    assert not acquired.wait(timeout=0.2)
+    release.set()
+    first.join(timeout=5)
+    second.join(timeout=5)
+    assert acquired.is_set()
+    assert not first.is_alive() and not second.is_alive()
 
 
 def test_default_store_path_expands_home(tmp_path, monkeypatch):
