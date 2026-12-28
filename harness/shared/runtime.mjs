@@ -33,6 +33,30 @@ export function projectId(cwd = process.cwd()) {
   return `${name.slice(0, 32)}-${hash}`;
 }
 
+function stringifyValue(value) {
+  if (typeof value === "string") return value;
+  if (value === undefined) return "";
+  if (value === null) return "null";
+  try {
+    const text = JSON.stringify(value);
+    return text === undefined ? String(value) : text;
+  } catch {
+    return String(value);
+  }
+}
+
+function resultText(value) {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value.map(resultText).filter(Boolean).join("\n");
+  if (value && typeof value === "object") {
+    if (typeof value.text === "string") return value.text;
+    if (["json", "text", "error", "content"].includes(value.type) && "value" in value) {
+      return resultText(value.value);
+    }
+  }
+  return stringifyValue(value);
+}
+
 function textFromContent(content) {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
@@ -41,10 +65,16 @@ function textFromContent(content) {
     if (typeof block === "string") {
       parts.push(block);
     } else if (block && typeof block === "object") {
-      if (typeof block.text === "string") parts.push(block.text);
-      if (block.type === "toolCall" || block.type === "tool_call") {
-        const args = JSON.stringify(block.arguments ?? block.input ?? {});
-        parts.push(`tool ${block.name || "call"}: ${args}`);
+      if (["toolCall", "tool_call", "tool-call"].includes(block.type)) {
+        const name = block.name ?? block.toolName ?? "call";
+        const args = block.arguments ?? block.input ?? block.args ?? {};
+        parts.push(`tool ${name}: ${stringifyValue(args)}`);
+      } else if (["toolResult", "tool_result", "tool-result"].includes(block.type)) {
+        const name = block.name ?? block.toolName ?? "call";
+        const result = block.result ?? block.output ?? block.content ?? "";
+        parts.push(`tool result ${name}: ${resultText(result)}`);
+      } else if (typeof block.text === "string") {
+        parts.push(block.text);
       }
     }
   }
@@ -71,20 +101,19 @@ export function serializeMessages(messages) {
   return rows;
 }
 
-export function compact({ runtime, messages, harness, project, cwd = process.cwd(), env = {}, timeoutMs = 30_000 }) {
+export function compact({ runtime, messages, harness, cwd = process.cwd(), env = {}, timeoutMs = 30_000 }) {
+  if (!runtime) return Promise.resolve({ ok: false, error: "runtime_or_messages_missing" });
   const rows = serializeMessages(messages);
-  if (!runtime || rows.length === 0) {
-    return Promise.resolve({ ok: false, error: "runtime_or_messages_missing" });
-  }
+  if (rows.length === 0) return Promise.resolve({ ok: false, error: "runtime_or_messages_missing" });
+  const project = projectId(cwd);
   return new Promise((resolve) => {
     const args = ["compact", "--stdin", "--hook", "--harness", harness, "--project", project];
     const child = spawn(runtime, args, {
       cwd,
       env: { ...process.env, ...env },
-      stdio: ["pipe", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "ignore"],
     });
     let stdout = "";
-    let stderr = "";
     let settled = false;
     let totalBytes = 0;
     const finish = (value) => {
@@ -98,8 +127,8 @@ export function compact({ runtime, messages, harness, project, cwd = process.cwd
       finish({ ok: false, error: "timeout" });
     }, timeoutMs);
     child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
+      if (settled) return;
       totalBytes += Buffer.byteLength(chunk);
       if (totalBytes > MAX_STDOUT_BYTES) {
         child.kill("SIGTERM");
@@ -108,10 +137,10 @@ export function compact({ runtime, messages, harness, project, cwd = process.cwd
       }
       stdout += chunk;
     });
-    child.stderr.on("data", (chunk) => {
-      if (stderr.length < 4096) stderr += chunk;
+    child.stdin.on("error", () => {
+      child.kill("SIGTERM");
+      finish({ ok: false, error: "stdin_failed" });
     });
-    child.stdin.on("error", () => finish({ ok: false, error: "stdin_failed" }));
     child.on("error", () => finish({ ok: false, error: "spawn_failed" }));
     child.on("close", (code) => {
       if (code !== 0) {

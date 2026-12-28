@@ -59,9 +59,10 @@ keep-receipts uninstall --harness pi --dry-run
 keep-receipts uninstall --harness pi
 ```
 
-`doctor` checks the runtime, MCP command, store readability, auth source, and
-harness detection. It prints the auth source, never a key value. `uninstall`
-removes only package entries recorded in the ownership ledger. A package added
+`doctor` checks the runtime, MCP command, store readability, auth source,
+harness detection, and managed registrations. It prints the auth source, never
+a key value. `uninstall` removes only package entries recorded in the ownership
+ledger. A package added
 by hand is left alone.
 
 ## What each harness registers

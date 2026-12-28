@@ -11,7 +11,7 @@ from pathlib import Path
 from jev_compact import auth, setup
 from jev_compact import keep_cli as cli
 from mcp_restore.server import RestoreServer
-from mcp_restore.store import TombstoneStore
+from mcp_restore.store import TombstoneStore, default_store_path
 
 REPO = Path(__file__).resolve().parents[1]
 PACKAGE = setup.DEFAULT_PACKAGE
@@ -298,6 +298,69 @@ def test_doctor_reports_checks_without_printing_key(tmp_path):
     assert checks["mcp"]["ok"] is True
     assert checks["store"]["ok"] is True
     assert checks["auth"]["detail"] == "environment"
+
+
+def test_doctor_managed_registrations_and_runtime_discovery(tmp_path):
+    home = _detectable_home(tmp_path)
+    pi_path = home / ".pi" / "agent" / "settings.json"
+    assert _run("setup", "--harness", "pi", "--apply", home=home).returncode == 0
+    checks = {c["name"]: c for c in setup.doctor(
+        home, _env(home), lambda: "none", lambda: (True, "ok"))}
+    assert checks["registrations"]["ok"] is True
+    assert checks["registrations"]["detail"] == "present: pi"
+    assert checks["pi"]["detail"] == "detected"
+    data = json.loads(pi_path.read_text())
+    data["packages"] = []
+    pi_path.write_text(json.dumps(data), encoding="utf-8")
+    checks = {c["name"]: c for c in setup.doctor(
+        home, _env(home), lambda: "none", lambda: (True, "ok"))}
+    assert checks["registrations"]["ok"] is False
+    assert checks["registrations"]["detail"] == "missing: pi"
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    runtime = bin_dir / "keep-receipts"
+    runtime.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    runtime.chmod(runtime.stat().st_mode | stat.S_IXUSR)
+    env = _env(home, PATH=str(bin_dir), KEEP_RECEIPTS_BIN=str(tmp_path / "invalid"))
+    checks = {c["name"]: c for c in setup.doctor(
+        home, env, lambda: "none", lambda: (True, "ok"))}
+    assert checks["runtime"]["ok"] is True
+    assert checks["runtime"]["detail"] == str(runtime)
+
+
+def test_setup_preserves_config_symlink_and_mode(tmp_path):
+    home = _detectable_home(tmp_path)
+    real = tmp_path / "dotfiles" / "settings.json"
+    real.parent.mkdir()
+    real.write_text(json.dumps({"theme": "dark"}), encoding="utf-8")
+    real.chmod(0o640)
+    link = home / ".pi" / "agent" / "settings.json"
+    link.unlink()
+    link.symlink_to(real)
+    proc = _run("setup", "--harness", "pi", "--apply", home=home)
+    assert proc.returncode == 0, proc.stderr
+    assert link.is_symlink()
+    assert json.loads(real.read_text())["packages"] == [PACKAGE]
+    assert stat.S_IMODE(real.stat().st_mode) == 0o640
+
+
+def test_uninstall_removes_only_first_owned_duplicate(tmp_path):
+    home = _detectable_home(tmp_path)
+    pi_path = home / ".pi" / "agent" / "settings.json"
+    assert _run("setup", "--harness", "pi", "--apply", home=home).returncode == 0
+    data = json.loads(pi_path.read_text())
+    data["packages"] = [PACKAGE, "user-package", PACKAGE]
+    pi_path.write_text(json.dumps(data), encoding="utf-8")
+    proc = _run("uninstall", "--harness", "pi", home=home)
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(pi_path.read_text())["packages"] == ["user-package", PACKAGE]
+
+
+def test_default_store_path_expands_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("KEEP_RECEIPTS_STATE_DIR", "~/custom-state")
+    assert default_store_path() == tmp_path / "custom-state" / "tombstones.db"
 
 
 def test_doctor_fails_on_corrupt_store(tmp_path):

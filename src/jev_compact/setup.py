@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -21,13 +22,15 @@ class SetupError(RuntimeError):
 class Harness:
     name: str
     package_key: str
+    source_field: str
     settings_path: Path
     marker: Path
 
 
-def _opencode_path(home: Path) -> Path:
-    xdg = os.environ.get("XDG_CONFIG_HOME")
-    root = Path(xdg) / "opencode" if xdg else home / ".config" / "opencode"
+def _opencode_path(home: Path, env: dict[str, str] | None = None) -> Path:
+    environment = os.environ if env is None else env
+    xdg = environment.get("XDG_CONFIG_HOME")
+    root = Path(xdg).expanduser() / "opencode" if xdg else home / ".config" / "opencode"
     for name in ("opencode.jsonc", "opencode.json"):
         candidate = root / name
         if candidate.exists():
@@ -35,15 +38,15 @@ def _opencode_path(home: Path) -> Path:
     return root / "opencode.json"
 
 
-def harnesses(home: Path) -> dict[str, Harness]:
+def harnesses(home: Path, env: dict[str, str] | None = None) -> dict[str, Harness]:
+    opencode_path = _opencode_path(home, env)
     return {
         "pi": Harness(
-            "pi", "packages", home / ".pi" / "agent" / "settings.json",
+            "pi", "packages", "source", home / ".pi" / "agent" / "settings.json",
             home / ".pi" / "agent",
         ),
         "opencode": Harness(
-            "opencode", "plugins", _opencode_path(home),
-            _opencode_path(home).parent,
+            "opencode", "plugins", "package", opencode_path, opencode_path.parent,
         ),
     }
 
@@ -137,21 +140,30 @@ def _read_json(path: Path) -> dict:
 
 
 def _write_json(path: Path, value: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.keep-receipts.tmp")
-    tmp.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
-    if path.exists():
-        os.chmod(tmp, path.stat().st_mode & 0o777)
-    else:
-        os.chmod(tmp, 0o600)
-    tmp.replace(path)
+    target = path.resolve(strict=False) if path.is_symlink() else path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{target.name}.keep-receipts.", suffix=".tmp", dir=target.parent)
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(value, indent=2) + "\n")
+        try:
+            mode = target.stat().st_mode & 0o777
+        except OSError:
+            mode = 0o600
+        os.chmod(tmp, mode)
+        tmp.replace(target)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
-def _entry_source(entry: object, key: str) -> str | None:
+def _entry_source(entry: object, field: str) -> str | None:
     if isinstance(entry, str):
         return entry
     if isinstance(entry, dict):
-        source = entry.get("source" if key == "packages" else "package")
+        source = entry.get(field)
         return source if isinstance(source, str) else None
     return None
 
@@ -167,7 +179,7 @@ def _has_package(data: dict, harness: Harness, package: str) -> bool:
     if not isinstance(entries, list):
         raise SetupError(
             f"config {harness.settings_path} has non-list {harness.package_key}")
-    return any(_entry_source(e, harness.package_key) == package for e in entries)
+    return any(_entry_source(e, harness.source_field) == package for e in entries)
 
 
 def _add_package(data: dict, harness: Harness, package: str) -> None:
@@ -183,20 +195,18 @@ def _remove_package(data: dict, harness: Harness, package: str) -> bool:
     if not isinstance(entries, list):
         raise SetupError(
             f"config {harness.settings_path} has non-list {harness.package_key}")
-    kept = [e for e in entries
-            if _entry_source(e, harness.package_key) != package]
-    if len(kept) == len(entries):
-        return False
-    data[harness.package_key] = kept
-    return True
+    for index, entry in enumerate(entries):
+        if _entry_source(entry, harness.source_field) == package:
+            entries.pop(index)
+            return True
+    return False
 
 
 def detect(home: Path, env: dict[str, str], name: str) -> bool:
-    h = harnesses(home)[name]
+    h = harnesses(home, env)[name]
     if h.marker.exists():
         return True
-    executable = "opencode" if name == "opencode" else "pi"
-    return shutil.which(executable, path=env.get("PATH", "")) is not None
+    return shutil.which(name, path=env.get("PATH", "")) is not None
 
 
 def _selected(home: Path, env: dict[str, str], all_supported: bool,
@@ -215,7 +225,7 @@ def _selected(home: Path, env: dict[str, str], all_supported: bool,
 def plan(home: Path, env: dict[str, str], *, all_supported: bool,
          names: list[str] | None, package: str) -> list[dict]:
     changes = []
-    specs = harnesses(home)
+    specs = harnesses(home, env)
     for name in _selected(home, env, all_supported, names):
         h = specs[name]
         data = _read_json(h.settings_path)
@@ -234,7 +244,7 @@ def apply(home: Path, env: dict[str, str], *, all_supported: bool,
           names: list[str] | None, package: str) -> list[dict]:
     changes = plan(home, env, all_supported=all_supported, names=names,
                    package=package)
-    specs = harnesses(home)
+    specs = harnesses(home, env)
     ledger = _read_json(_ledger_path(home))
     owned = ledger.setdefault("harnesses", {})
     wrote = False
@@ -308,16 +318,55 @@ def _mcp_health(runtime: str | None) -> tuple[bool, str]:
     return False, f"mcp command exited {proc.returncode}"
 
 
+def find_runtime(home: Path, env: dict[str, str]) -> str | None:
+    candidates = []
+    explicit = env.get("KEEP_RECEIPTS_BIN")
+    if explicit:
+        candidates.append(explicit)
+    for directory in env.get("PATH", "").split(os.pathsep):
+        if directory:
+            candidates.append(str(Path(directory) / "keep-receipts"))
+    candidates.append(str(home / ".local" / "bin" / "keep-receipts"))
+    for candidate in candidates:
+        if Path(candidate).is_file() and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def _managed_registrations(home: Path, env: dict[str, str]) -> tuple[bool, str]:
+    ledger = _read_json(_ledger_path(home))
+    owned = ledger.get("harnesses", {})
+    if not owned:
+        return True, "none"
+    if not isinstance(owned, dict):
+        return False, "invalid ownership ledger"
+    specs = harnesses(home, env)
+    missing = []
+    for name, record in owned.items():
+        h = specs.get(name)
+        if not isinstance(record, dict) or h is None:
+            missing.append(str(name))
+            continue
+        path = Path(str(record.get("config", "")))
+        package = record.get("package", "")
+        present = False
+        if path.is_file() and isinstance(package, str) and package:
+            try:
+                present = _has_package(_read_json(path), h, package)
+            except SetupError:
+                present = False
+        if not present:
+            missing.append(str(name))
+    if missing:
+        return False, "missing: " + ", ".join(sorted(missing))
+    return True, "present: " + ", ".join(sorted(str(name) for name in owned))
+
+
 def doctor(home: Path, env: dict[str, str],
            auth_source: Callable[[], str],
            store_check: Callable[[], tuple[bool, str]] | None = None) -> list[dict]:
     checks = []
-    runtime = env.get("KEEP_RECEIPTS_BIN") or shutil.which(
-        "keep-receipts", path=env.get("PATH", "")) or str(
-            home / ".local" / "bin" / "keep-receipts")
-    runtime_exists = Path(runtime).is_file() and os.access(runtime, os.X_OK)
-    if not runtime_exists:
-        runtime = None
+    runtime = find_runtime(home, env)
     checks.append({"name": "runtime", "ok": bool(runtime),
                    "detail": runtime or "not on PATH"})
     mcp_ok, mcp_detail = _mcp_health(runtime)
@@ -329,8 +378,11 @@ def doctor(home: Path, env: dict[str, str],
     checks.append({"name": "auth", "ok": True,
                    "detail": source if source != "none" else
                    "none; heuristic scoring available"})
+    managed_ok, managed_detail = _managed_registrations(home, env)
+    checks.append({"name": "registrations", "ok": managed_ok,
+                   "detail": managed_detail})
     for name in SUPPORTED:
         installed = detect(home, env, name)
         checks.append({"name": name, "ok": True,
-                       "detail": "installed" if installed else "not detected"})
+                       "detail": "detected" if installed else "not detected"})
     return checks

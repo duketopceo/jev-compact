@@ -42,8 +42,8 @@ export default function keepReceiptsPi(pi) {
         ...(prep.messagesToSummarize || []),
         ...(prep.turnPrefixMessages || []),
       ];
+      if (!messages.length) return;
       const cwd = typeof ctx?.cwd === "string" && ctx.cwd ? ctx.cwd : loadCwd;
-      const project = projectId(cwd);
       const env = {};
       const key = await piApiKey(ctx);
       if (key) env.OPENROUTER_API_KEY = key;
@@ -51,7 +51,6 @@ export default function keepReceiptsPi(pi) {
         runtime,
         messages,
         harness: "pi",
-        project,
         cwd,
         env,
       });

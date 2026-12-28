@@ -33,13 +33,21 @@ test("messages serialize text and tool calls", () => {
   const rows = serializeMessages([
     { role: "user", content: [{ type: "text", text: "hello" }] },
     { role: "assistant", content: [{ type: "toolCall", name: "read", arguments: { path: "x" } }] },
+    {
+      role: "assistant",
+      content: [
+        { type: "tool-call", toolName: "bash", input: { command: "pwd" } },
+        { type: "tool-result", toolName: "bash", result: { type: "content", value: [{ type: "text", text: "/tmp" }] } },
+      ],
+    },
     { info: { role: "user" }, parts: [{ type: "text", text: "parts form" }] },
     { role: "system", content: "   " },
   ]);
-  assert.equal(rows.length, 3);
+  assert.equal(rows.length, 4);
   assert.equal(rows[0].content, "hello");
   assert.match(rows[1].content, /tool read:/);
-  assert.equal(rows[2].content, "parts form");
+  assert.equal(rows[2].content, 'tool bash: {"command":"pwd"}\ntool result bash: /tmp');
+  assert.equal(rows[3].content, "parts form");
 });
 
 test("compact sends stdin and parses hook output", async () => {
@@ -47,19 +55,19 @@ test("compact sends stdin and parses hook output", async () => {
     let input = ""; process.stdin.on("data", c => input += c);
     process.stdin.on("end", () => {
       const rows = input.trim().split("\\n").map(JSON.parse);
+      const project = process.argv[process.argv.indexOf("--project") + 1];
       if (!process.argv.includes("--hook") || rows.length !== 1) process.exit(3);
-      console.log(JSON.stringify({ summary: "kept", receipts: 1, backend: "heuristic" }));
+      console.log(JSON.stringify({ summary: project, receipts: 1, backend: "heuristic" }));
     });
   `);
   const out = await compact({
     runtime,
     messages: [{ role: "user", content: "hello" }],
     harness: "pi",
-    project: "demo-123",
     cwd: tmpdir(),
   });
   assert.equal(out.ok, true);
-  assert.equal(out.result.summary, "kept");
+  assert.equal(out.result.summary, projectId(tmpdir()));
 });
 
 test("compact fails open on missing runtime, timeout, and malformed output", async () => {

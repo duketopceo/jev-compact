@@ -35,15 +35,9 @@ class CliError(Exception):
     pass
 
 
-def _state_dir() -> Path:
-    override = os.environ.get("KEEP_RECEIPTS_STATE_DIR")
-    if override:
-        return Path(override).expanduser()
-    return Path.home() / ".local" / "state" / "keep-receipts"
-
-
 def _default_store() -> Path:
-    return _state_dir() / "tombstones.db"
+    from mcp_restore.store import default_store_path
+    return default_store_path()
 
 
 def _config_path() -> Path:
@@ -247,18 +241,18 @@ def _compact(args: argparse.Namespace) -> int:
     elif not args.out:
         print(text)
 
-    summary = {
-        "spans": report["spans"],
-        "kept": report["kept"],
-        "tombstoned": report["tombstoned"],
-        "tokens_before": report["tokens_before"],
-        "tokens_after": report["tokens_after"],
-        "ratio": report["ratio"],
-        "backend": report["backend"],
-        "store": str(args.store),
-        "harness": args.harness,
-    }
     if not args.hook:
+        summary = {
+            "spans": report["spans"],
+            "kept": report["kept"],
+            "tombstoned": report["tombstoned"],
+            "tokens_before": report["tokens_before"],
+            "tokens_after": report["tokens_after"],
+            "ratio": report["ratio"],
+            "backend": report["backend"],
+            "store": str(args.store),
+            "harness": args.harness,
+        }
         print("keep-receipts: " + json.dumps(summary), file=sys.stderr)
     return 0
 

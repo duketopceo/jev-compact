@@ -1,3 +1,5 @@
+import { Plugin } from "@opencode/plugin";
+
 import { compact, findRuntime, projectId } from "../shared/runtime.mjs";
 
 async function hookMessages(ctx, event) {
@@ -42,7 +44,6 @@ const definition = {
           runtime,
           messages,
           harness: "opencode",
-          project,
           cwd,
         });
         if (out.ok) event.result = { summary: out.result.summary };
@@ -53,11 +54,4 @@ const definition = {
   },
 };
 
-let exported = definition;
-try {
-  const mod = await import("@opencode/plugin");
-  if (typeof mod.Plugin?.define === "function") exported = mod.Plugin.define(definition);
-} catch {
-  // The plain definition is the same shape and keeps local tests dependency-free.
-}
-export default exported;
+export default Plugin.define(definition);
