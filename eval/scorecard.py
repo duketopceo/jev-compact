@@ -9,6 +9,26 @@ import platform
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def _qualify_live_status(passed: bool, model_label: str, backends: dict | None) -> tuple[str, str]:
+    """Qualify a live-mode gate using actually recorded scorer backends."""
+    if not backends:
+        label = model_label
+        return (("PASS" if passed else "FAIL") + f" ({label})", label)
+    names = sorted(k for k, v in backends.items() if v)
+    if names == [model_label]:
+        return (("PASS" if passed else "FAIL") + f" ({model_label})", model_label)
+    if names == ["heuristic"]:
+        return (
+            "FAIL (fallback heuristic) / PENDING live model",
+            f"fallback:heuristic (requested {model_label})",
+        )
+    actual = "+".join(names)
+    return (
+        ("PASS" if passed else "FAIL") + f" (fallback: {actual})",
+        f"fallback:{actual} (requested {model_label})",
+    )
+
+
 def build_scorecard(loss: dict, stress: dict) -> dict:
     jev25 = loss["arms"]["jev"]["0.25"]
     oracle25 = loss["arms"]["oracle"]["0.25"]
@@ -19,18 +39,21 @@ def build_scorecard(loss: dict, stress: dict) -> dict:
     model_label = loss.get("scorer_model", "heuristic")
 
     recall_pass = jev25["recall"] >= 0.99
-    recall_status = (
-        ("PASS" if recall_pass else "FAIL") + f" ({model_label})"
-        if live_mode
-        else "FAIL (heuristic scorer) / PENDING live model"
-    )
+    if live_mode:
+        recall_status, recall_label = _qualify_live_status(
+            recall_pass, model_label, jev25.get("backends")
+        )
+    else:
+        recall_status = "FAIL (heuristic scorer) / PENDING live model"
+        recall_label = model_label
 
     r2_pass = succ["2"]["recall"] >= (oracle25["recall"] - 0.01)
-    r2_status = (
-        ("PASS" if r2_pass else "FAIL") + f" ({model_label})"
-        if live_mode
-        else "FAIL (heuristic) / PENDING live model"
-    )
+    if live_mode:
+        r2_status, _r2_label = _qualify_live_status(
+            r2_pass, model_label, succ["2"].get("backends") or jev25.get("backends")
+        )
+    else:
+        r2_status = "FAIL (heuristic) / PENDING live model"
 
     p95 = scale1m.get("warm_p95_sec_per_1m")
     warm_metric = p95 if p95 is not None else scale1m["warm_sec_per_1m"]
@@ -44,7 +67,7 @@ def build_scorecard(loss: dict, stress: dict) -> dict:
         {
             "gate": ">=99% load-bearing exact recall at 25% budget",
             "status": recall_status,
-            "measured": f"jev ({model_label}) recall {jev25['recall']} "
+            "measured": f"jev ({recall_label}) recall {jev25['recall']} "
                         f"({jev25['retained']}/{jev25['total']}); "
                         f"recoverable via restore "
                         f"{jev25['recoverable_recall']}",
@@ -77,8 +100,9 @@ def build_scorecard(loss: dict, stress: dict) -> dict:
                         f"cold {scale1m['cold_sec_per_1m']}s/1M, peak RSS "
                         f"{scale1m['peak_rss_mb']}MB, "
                         f"{platform.system()} {platform.machine()}",
-            "note": "Model-call latency for ~12% borderline band is measured "
-                    "separately when running --scorer live.",
+            "note": "Model-call latency for the ~12% borderline band is not "
+                    "measured by eval/loss.py (warm gate measures offline "
+                    "shell+core latency only).",
         },
         {
             "gate": "zero silent drops",

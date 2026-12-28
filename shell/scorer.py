@@ -54,11 +54,11 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 try:  # package or flat-module import (tests run both ways)
-    from .queue import SlotPool, SlotTimeoutError
+    from .slot_pool import SlotPool, SlotTimeoutError
     from .redaction import gate_span, redact
     from .spans import Span
 except ImportError:  # pragma: no cover
-    from queue import SlotPool, SlotTimeoutError  # type: ignore[no-redef]
+    from slot_pool import SlotPool, SlotTimeoutError  # type: ignore[no-redef]
     from redaction import gate_span, redact
     from spans import Span
 
@@ -84,7 +84,11 @@ def resolve_model(name: str | None, default: str) -> str:
 
 def _env(name: str) -> str | None:
     """KEEP_RECEIPTS_<name> wins; legacy JEV_<name> still honored."""
-    return os.environ.get(f"KEEP_RECEIPTS_{name}") or os.environ.get(f"JEV_{name}")
+    for prefix in ("KEEP_RECEIPTS_", "JEV_"):
+        raw = os.environ.get(f"{prefix}{name}")
+        if raw is not None and raw.strip():
+            return raw.strip()
+    return None
 
 
 def _env_concurrency_opt() -> int | None:
@@ -467,6 +471,8 @@ class OpenRouterDecisionsScorer(Scorer):
                     "/decisions", request, headers)
         except SlotTimeoutError as exc:
             raise ScorerUnavailable(str(exc), status=429) from exc
+        except OSError as exc:
+            raise ScorerUnavailable(f"slot pool unavailable: {exc}") from exc
 
     def _score_batch(self, batch, highlight_text, highlight_version, headers):
         request = build_request(

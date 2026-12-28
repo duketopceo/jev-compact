@@ -227,6 +227,9 @@ def _run_core(core_input: dict, core_path: str | None, *,
             raise RuntimeError(f"compact-core binary is not executable: {core_path}")
         return _py_compact(core_input), "python", "not_executable"
 
+    child_env = {
+        k: v for k, v in os.environ.items() if k != "OPENROUTER_API_KEY"
+    }
     try:
         proc = subprocess.run(
             [core_path],
@@ -234,6 +237,7 @@ def _run_core(core_input: dict, core_path: str | None, *,
             capture_output=True,
             text=True,
             timeout=core_timeout,
+            env=child_env,
         )
     except subprocess.TimeoutExpired as exc:
         if require_core:
@@ -252,13 +256,39 @@ def _run_core(core_input: dict, core_path: str | None, *,
 
     try:
         parsed = json.loads(proc.stdout)
-        if not isinstance(parsed, dict) or "decisions" not in parsed or "text" not in parsed:
-            raise ValueError("missing required compact-core output keys")
+        _validate_core_output(parsed, core_input.get("spans", []))
         return parsed, "blood", None
     except (json.JSONDecodeError, ValueError) as exc:
         if require_core:
             raise RuntimeError(f"compact-core malformed output: {exc}") from exc
         return _py_compact(core_input), "python", "malformed_output"
+
+
+def _validate_core_output(parsed: object, input_spans: list[dict]) -> None:
+    if not isinstance(parsed, dict):
+        raise ValueError("compact-core output must be a JSON object")
+    required_lists = ("decisions", "kept_ids", "dropped_ids", "tombstones")
+    for key in required_lists:
+        if key not in parsed or not isinstance(parsed[key], list):
+            raise ValueError(f"missing or invalid compact-core key: {key}")
+    if "text" not in parsed or not isinstance(parsed["text"], str):
+        raise ValueError("missing or invalid compact-core key: text")
+    for key in ("tokens_before", "tokens_after"):
+        val = parsed.get(key)
+        if not isinstance(val, int) or isinstance(val, bool):
+            raise ValueError(f"missing or invalid compact-core key: {key}")
+    expected_ids = [str(sp["id"]) for sp in input_spans]
+    decision_ids = [
+        str(d["id"])
+        for d in parsed["decisions"]
+        if isinstance(d, dict) and "id" in d and d.get("decision") in ("keep", "tombstone")
+    ]
+    if len(decision_ids) != len(expected_ids) or set(decision_ids) != set(expected_ids):
+        raise ValueError("compact-core decisions do not match input span IDs")
+
+
+def _serialized_span_bytes(sp: Span) -> int:
+    return len(json.dumps(sp.to_core_dict()).encode("utf-8")) + 2
 
 
 def _partition_spans_for_chunks(
@@ -275,20 +305,28 @@ def _partition_spans_for_chunks(
     tail = spans[-keep_n:] if keep_n else []
 
     chunks: list[list[Span]] = []
+    chunk_bytes: list[int] = []
     cur: list[Span] = []
     cur_bytes = 0
     for sp in head:
-        sp_bytes = len(sp.text.encode("utf-8", errors="replace")) + 160
+        sp_bytes = _serialized_span_bytes(sp)
         if cur and (len(cur) >= max_spans or cur_bytes + sp_bytes > max_bytes):
             chunks.append(cur)
+            chunk_bytes.append(cur_bytes)
             cur = []
             cur_bytes = 0
         cur.append(sp)
         cur_bytes += sp_bytes
     if cur:
         chunks.append(cur)
+        chunk_bytes.append(cur_bytes)
     if tail:
-        if chunks and (len(chunks[-1]) + len(tail) <= max_spans):
+        tail_bytes = sum(_serialized_span_bytes(sp) for sp in tail)
+        if (
+            chunks
+            and (len(chunks[-1]) + len(tail) <= max_spans)
+            and (chunk_bytes[-1] + tail_bytes <= max_bytes)
+        ):
             chunks[-1].extend(tail)
         else:
             chunks.append(tail)
@@ -308,7 +346,11 @@ def _run_core_with_chunk_guard(
     chunk_max_bytes: int = DEFAULT_CHUNK_MAX_BYTES,
 ) -> tuple[dict, str, str | None, int]:
     """Run core once for normal transcripts, or chunk deterministically for giant ones."""
-    est_bytes = sum(len(s.text.encode("utf-8", errors="replace")) + 160 for s in spans)
+    est_bytes = (
+        len(json.dumps(highlight_text).encode("utf-8"))
+        + 64
+        + sum(_serialized_span_bytes(s) for s in spans)
+    )
     if len(spans) <= chunk_max_spans and est_bytes <= chunk_max_bytes:
         core_input = {
             "budget_tokens": budget,
@@ -322,7 +364,27 @@ def _run_core_with_chunk_guard(
         return out, engine, fb_reason, 1
 
     chunks = _partition_spans_for_chunks(spans, tail_keep, chunk_max_spans, chunk_max_bytes)
-    total_tokens = max(1, sum(max(1, s.token_est) for s in spans))
+    keep_n = max(0, min(int(tail_keep), len(spans)))
+    tail_ids = {s.id for s in spans[-keep_n:]} if keep_n else set()
+    pin_load = 0.8
+    header_tokens = max(1, len(highlight_text) // 4)
+    mandatory_by_chunk: list[int] = []
+    disc_by_chunk: list[int] = []
+    for ch in chunks:
+        ch_mand = header_tokens
+        ch_disc = 0
+        for sp in ch:
+            if sp.id in tail_ids or float(sp.load_bearing or 0.0) >= pin_load:
+                ch_mand += sp.token_est
+            else:
+                ch_disc += sp.token_est
+        mandatory_by_chunk.append(ch_mand)
+        disc_by_chunk.append(ch_disc)
+
+    total_mandatory = sum(mandatory_by_chunk)
+    discretionary_budget = max(0, int(budget) - total_mandatory)
+    total_disc_tokens = max(1, sum(disc_by_chunk))
+
     kept_ids: list[str] = []
     dropped_ids: list[str] = []
     tombstones: list[dict] = []
@@ -336,8 +398,8 @@ def _run_core_with_chunk_guard(
 
     for idx, ch in enumerate(chunks):
         is_last = idx == len(chunks) - 1
-        ch_tokens = sum(max(1, s.token_est) for s in ch)
-        ch_budget = max(1, round(budget * (ch_tokens / total_tokens)))
+        ch_extra = int(discretionary_budget * (disc_by_chunk[idx] / total_disc_tokens))
+        ch_budget = max(1, mandatory_by_chunk[idx] + ch_extra)
         ch_input = {
             "budget_tokens": ch_budget,
             "tail_keep": tail_keep if is_last else 0,

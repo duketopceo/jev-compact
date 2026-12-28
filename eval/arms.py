@@ -39,11 +39,14 @@ def to_spans(raw: list[dict]) -> list[Span]:
 
 
 def run_core(spans: list[Span], budget: int, highlight: str,
-             tail_keep: int = 4) -> dict:
+             tail_keep: int = 4, *, require_core: bool = False) -> dict:
     payload = {"budget_tokens": budget, "tail_keep": tail_keep,
                "highlight_text": highlight,
                "spans": [s.to_core_dict() for s in spans]}
-    out, _engine, _fb = _run_core(payload, CORE)
+    out, engine, fb = _run_core(payload, CORE, require_core=require_core)
+    out = dict(out)
+    out["core_engine"] = engine
+    out["core_fallback_reason"] = fb
     return out
 
 
@@ -60,7 +63,9 @@ def _summarize_redaction(spans: list[Span]) -> dict[str, int]:
         if res.sensitivity != "none":
             counts["spans_flagged"] += 1
         for finding in res.findings:
-            kind = str(finding.get("kind", "")).lower()
+            kind = (
+                str(finding.get("kind", "")) if isinstance(finding, dict) else str(finding)
+            ).lower()
             if "entropy" in kind:
                 counts["high_entropy"] += 1
             elif "assign" in kind:
@@ -76,7 +81,8 @@ def jev_arm(raw: list[dict], highlight: str, budget_ratio: float,
             narrow_share: float | None = None,
             cache: ScoreCache | None = None,
             budget_tokens: int | None = None,
-            scorer=None) -> dict:
+            scorer=None,
+            *, require_core: bool = False) -> dict:
     active_scorer = scorer or HeuristicScorer()
     spans = split_giant_spans(to_spans(copy.deepcopy(raw)))
     tokens_before = sum(s.token_est for s in spans)
@@ -99,7 +105,7 @@ def jev_arm(raw: list[dict], highlight: str, budget_ratio: float,
             s.relevance, s.load_bearing = h_scores[s.id]
     budget = budget_tokens or max(1, int(tokens_before * budget_ratio))
     pins = enforce_pin_budget(spans, budget)
-    out = run_core(spans, budget, highlight)
+    out = run_core(spans, budget, highlight, require_core=require_core)
     out["text"] = redact(out["text"]).text
     for t in out.get("tombstones", []):
         t["receipt"] = redact(t["receipt"]).text
@@ -107,6 +113,8 @@ def jev_arm(raw: list[dict], highlight: str, budget_ratio: float,
     return {
         "arm": "jev" if narrow_share is None else "jev_narrowed",
         "backend": score_stats["backend"],
+        "core_engine": out.get("core_engine"),
+        "core_fallback_reason": out.get("core_fallback_reason"),
         "text": out["text"],
         "kept_ids": set(out["kept_ids"]),
         "tombstoned_ids": set(out["dropped_ids"]),

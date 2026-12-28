@@ -6,9 +6,9 @@ numbers use the offline heuristic floor, not the product claim. Summarization ar
 
 Run offline floor: `python3 eval/loss.py && python3 eval/stress.py && python3 eval/scorecard.py`
 Run live decision model (requires `OPENROUTER_API_KEY`):
-`python3 eval/loss.py --scorer live --model jev && python3 eval/scorecard.py`
-(swap `--model liquid` for `liquid/d1.3`; add `--instances 3` for a quick probe).
-Fast invariants: `python3 -m pytest -q eval/tests` (6 tests).
+`python3 eval/loss.py --scorer live --model jev && python3 eval/stress.py && python3 eval/scorecard.py`
+(swap `--model liquid` for `liquid/d1.3`; add `--instances 3` for a quick probe; `eval/stress.py` refreshes the local latency measurement rather than reusing checked-in `stress.json`).
+Fast invariants (requires `pip install -e ".[dev]"`): `python3 -m pytest -q eval/tests` (6 tests).
 Raw results with per-instance losses: `eval/results/{loss,stress,scorecard}.json`.
 
 ## Loss test

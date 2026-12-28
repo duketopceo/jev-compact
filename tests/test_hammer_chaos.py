@@ -22,7 +22,7 @@ from mcp_restore.server import RestoreServer
 from mcp_restore.store import TombstoneStore
 from shell.cache import ScoreCache
 from shell.pipeline import HIGHLIGHT, run_pipeline_spans
-from shell.queue import SlotPool
+from shell.slot_pool import SlotPool
 from shell.scorer import (
     FallbackScorer,
     HeuristicScorer,

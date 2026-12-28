@@ -240,14 +240,24 @@ def write_config(
     path: Path | None = None,
     env: Mapping[str, str] | None = None,
 ) -> Path:
-    """Validate and atomically write config.json with 0700 dir and 0600 file perms."""
+    """Validate and atomically write config.json with 0600 file perms.
+
+    Only tightens parent directory permissions to 0700 when this call creates
+    the directory or when targeting the app-owned config directory.
+    """
     validated, _ = validate_config(cfg, origin="config")
     target = config_path(env) if path is None else path
+    parent_existed = target.parent.exists()
     target.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        os.chmod(target.parent, 0o700)
-    except OSError:
-        pass
+    app_dirs = {
+        (Path.home() / ".config" / "keep-receipts").resolve(),
+        (Path.home() / ".config" / "jev-compact").resolve(),
+    }
+    if not parent_existed or target.parent.resolve() in app_dirs:
+        try:
+            os.chmod(target.parent, 0o700)
+        except OSError:
+            pass
     fd, tmp_name = tempfile.mkstemp(
         dir=str(target.parent), prefix=".config.", suffix=".tmp"
     )

@@ -90,6 +90,25 @@ class TombstoneStore:
                 raise
 
     def _init_schema(self):
+        def _is_initialized() -> bool:
+            existing = {
+                row[0]
+                for row in self.db.execute(
+                    "SELECT name FROM sqlite_master WHERE type IN ('table', 'index') "
+                    "AND name IN ('tombstones', 'idx_t_project')"
+                ).fetchall()
+            }
+            if not {"tombstones", "idx_t_project"}.issubset(existing):
+                return False
+            if self.path != ":memory:":
+                row = self.db.execute("PRAGMA journal_mode").fetchone()
+                if not row or str(row[0]).lower() != "wal":
+                    return False
+            return True
+
+        if self._run_with_lock_retry(_is_initialized):
+            return
+
         def _setup():
             if self.path != ":memory:":
                 self.db.execute("PRAGMA journal_mode = WAL")

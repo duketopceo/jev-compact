@@ -65,7 +65,10 @@ class ArmsTest(unittest.TestCase):
                          "compact-core binary absent (build blood core)")
     def test_jev_beats_truncation_small(self):
         inst = make_instance(99, n_spans=200, needles_per_class=3)
-        jev = jev_arm(inst.spans, inst.highlight, 0.25, narrow_share=0.15)
+        jev = jev_arm(
+            inst.spans, inst.highlight, 0.25, narrow_share=0.15, require_core=True
+        )
+        self.assertEqual(jev["core_engine"], "blood")
         trunc = truncation_arm(inst.spans, inst.highlight, 0.25)
         jev_hits = sum(1 for n in inst.needles if n.exact in jev["text"])
         trunc_hits = sum(1 for n in inst.needles if n.exact in trunc["text"])

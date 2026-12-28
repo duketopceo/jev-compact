@@ -12,7 +12,7 @@ from pathlib import Path
 
 from jev_compact.transcript import load_with_stats
 from shell.pipeline import HIGHLIGHT, run_pipeline_spans
-from shell.queue import SlotPool
+from shell.slot_pool import SlotPool
 from shell.scorer import (
     FallbackScorer,
     HeuristicScorer,

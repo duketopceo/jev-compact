@@ -51,7 +51,7 @@ def main():
     size = os.path.getsize(str(transcript_path))
     last_ts = float(prev.get("warmed_at_epoch") or 0.0)
     last_size = int(prev.get("transcript_bytes") or 0)
-    if (now - last_ts) < _cooldown_seconds() and (size - last_size) < _min_delta_bytes():
+    if (now - last_ts) < _cooldown_seconds() or (size - last_size) < _min_delta_bytes():
         return
 
     cmd = [

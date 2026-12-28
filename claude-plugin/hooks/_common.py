@@ -55,6 +55,12 @@ def state_dir():
 
 
 def store_path():
+    # Match claude-plugin/.mcp.json (${CLAUDE_PLUGIN_DATA}/tombstones.db) so hooks
+    # and the MCP restore server always share one SQLite database even when
+    # KEEP_RECEIPTS_STATE_DIR overrides session metadata storage.
+    plugin_data = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if plugin_data:
+        return os.path.join(plugin_data, "tombstones.db")
     return os.path.join(state_dir(), "tombstones.db")
 
 

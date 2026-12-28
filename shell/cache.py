@@ -11,10 +11,16 @@ files, and a bounded max-entry cap.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
 import tempfile
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    fcntl = None  # type: ignore[assignment]
 
 try:
     from .spans import Span
@@ -49,27 +55,33 @@ class ScoreCache:
         self.path = path
         self.max_entries = max(1, int(max_entries))
         self._store: dict[str, dict] = {}
+        self._dirty: dict[str, dict] = {}
         self.hits = 0
         self.misses = 0
         self.corrupt_recovered = False
         if path and os.path.exists(path):
-            try:
-                with open(path, encoding="utf-8") as fh:
-                    data = json.load(fh)
-                if not isinstance(data, dict):
-                    raise ValueError("cache root must be a JSON object")
-                entries = data.get("entries", {})
-                if not isinstance(entries, dict):
-                    raise ValueError("cache entries must be a JSON object")
-                cleaned: dict[str, dict] = {}
-                for k, v in entries.items():
-                    if (isinstance(k, str) and isinstance(v, dict)
-                            and "relevance" in v and "load_bearing" in v):
-                        cleaned[k] = v
-                self._store = cleaned
-            except (OSError, json.JSONDecodeError, ValueError, TypeError):
-                self._store = {}
-                self.corrupt_recovered = True
+            loaded, corrupt = self._read_entries(path)
+            self._store = loaded
+            self.corrupt_recovered = corrupt
+
+    @staticmethod
+    def _read_entries(path: str) -> tuple[dict[str, dict], bool]:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+            if not isinstance(data, dict):
+                raise ValueError("cache root must be a JSON object")
+            entries = data.get("entries", {})
+            if not isinstance(entries, dict):
+                raise ValueError("cache entries must be a JSON object")
+            cleaned: dict[str, dict] = {}
+            for k, v in entries.items():
+                if (isinstance(k, str) and isinstance(v, dict)
+                        and "relevance" in v and "load_bearing" in v):
+                    cleaned[k] = v
+            return cleaned, False
+        except (OSError, json.JSONDecodeError, ValueError, TypeError):
+            return {}, True
 
     @staticmethod
     def key(span: Span, hl_version: str, backend: str = "") -> str:
@@ -97,12 +109,15 @@ class ScoreCache:
         k = self.key(span, hl_version, backend)
         # Refresh insertion order on update so pruning evicts oldest entries.
         self._store.pop(k, None)
-        self._store[k] = {
+        entry = {
             "relevance": relevance,
             "load_bearing": load_bearing,
             "backend": backend,
             "span_id": span.id,
         }
+        self._store[k] = entry
+        self._dirty.pop(k, None)
+        self._dirty[k] = entry
         self._prune()
 
     def _prune(self) -> None:
@@ -122,29 +137,59 @@ class ScoreCache:
             "corrupt_recovered": self.corrupt_recovered,
         }
 
+    @contextlib.contextmanager
+    def _save_lock(self, parent: str):
+        if fcntl is None or not self.path:
+            yield
+            return
+        lock_path = os.path.join(parent, f".{os.path.basename(self.path)}.lock")
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
     def save(self) -> None:
         if not self.path:
             return
-        self._prune()
         parent = os.path.dirname(os.path.abspath(self.path))
         os.makedirs(parent, mode=0o700, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(
-            dir=parent, prefix=".score-cache.", suffix=".tmp"
-        )
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                json.dump({"entries": self._store}, fh, sort_keys=True)
+        with self._save_lock(parent):
+            if os.path.exists(self.path):
+                disk_entries, _corrupt = self._read_entries(self.path)
+                merged = dict(disk_entries)
+                for k, v in self._dirty.items():
+                    merged.pop(k, None)
+                    merged[k] = v
+                self._store = merged
+            self._prune()
+            fd, tmp = tempfile.mkstemp(
+                dir=parent, prefix=".score-cache.", suffix=".tmp"
+            )
             try:
-                os.chmod(tmp, 0o600)
-            except OSError:
-                pass
-            os.replace(tmp, self.path)
-        except Exception:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    # Preserve dict insertion order so age-based pruning stays accurate across reloads.
+                    json.dump({"entries": self._store}, fh)
+                try:
+                    os.chmod(tmp, 0o600)
+                except OSError:
+                    pass
+                os.replace(tmp, self.path)
+                self._dirty.clear()
+            except Exception:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
 
 
 def prescore(spans: list[Span], highlight_text: str, scorer,

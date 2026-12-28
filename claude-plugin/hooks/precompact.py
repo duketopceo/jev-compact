@@ -15,6 +15,7 @@ exit 2 would block compaction and leave the context unshrunk.
 
 import json
 import os
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -31,18 +32,30 @@ def _hook_timeout():
         return 12.0
 
 
-def _load_session_tombstones(db_path, session_id, limit=200):
+def _load_session_tombstones(
+    db_path, session_id, *, project="default", receipt_ids=None, limit=200
+):
     if not os.path.isfile(db_path):
         return []
+    ids = [str(rid) for rid in (receipt_ids or []) if rid]
     conn = sqlite3.connect(db_path, timeout=2.0)
     try:
         conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            "SELECT id, summary, kind, token_count, sensitivity "
-            "FROM tombstones WHERE session_id=? "
-            "ORDER BY created_at DESC, id DESC LIMIT ?",
-            (str(session_id), int(limit)),
-        ).fetchall()
+        if ids:
+            placeholders = ",".join("?" for _ in ids)
+            rows = conn.execute(
+                "SELECT id, summary, kind, token_count, sensitivity "
+                f"FROM tombstones WHERE project=? AND (session_id=? OR id IN ({placeholders})) "
+                "ORDER BY created_at DESC, id DESC LIMIT ?",
+                (str(project), str(session_id), *ids, int(limit)),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, summary, kind, token_count, sensitivity "
+                "FROM tombstones WHERE project=? AND session_id=? "
+                "ORDER BY created_at DESC, id DESC LIMIT ?",
+                (str(project), str(session_id), int(limit)),
+            ).fetchall()
         return [
             {
                 "id": r["id"],
@@ -55,6 +68,34 @@ def _load_session_tombstones(db_path, session_id, limit=200):
         ]
     finally:
         conn.close()
+
+
+def _run_cli_with_pg_cleanup(cmd, timeout):
+    """Run CLI in its own process group and terminate descendants on timeout."""
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+        return proc.returncode, stdout, stderr
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except OSError:
+            proc.terminate()
+        try:
+            proc.communicate(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                proc.kill()
+            proc.communicate()
+        raise
 
 
 def main():
@@ -90,19 +131,18 @@ def main():
         session_id,
         "--json",
     ]
-    proc = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        timeout=_hook_timeout(),
-    )
-    if proc.returncode != 0:
+    rc, stdout, _stderr = _run_cli_with_pg_cleanup(cmd, _hook_timeout())
+    if rc != 0:
         return
-    report = json.loads(proc.stdout)
+    report = json.loads(stdout)
     if not isinstance(report, dict):
         return
 
-    tombstones = _load_session_tombstones(db_path, session_id)
+    store_map = report.get("store_map")
+    receipt_ids = list(store_map.values()) if isinstance(store_map, dict) else []
+    tombstones = _load_session_tombstones(
+        db_path, session_id, project="default", receipt_ids=receipt_ids
+    )
     _common.write_json(
         os.path.join(sdir, "tombstone-index.json"),
         {

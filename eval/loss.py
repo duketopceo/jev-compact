@@ -176,10 +176,13 @@ def successive(inst, budget_ratio: float, rounds_list=(1, 2, 5),
             if rnd == 1:
                 with tempfile.TemporaryDirectory() as td:
                     store, mapping = store_tombstoned(result, td)
-                    out[str(rnd)] = score_instance(inst, result, store, mapping)
+                    scored = score_instance(inst, result, store, mapping)
                     store.close()
             else:
-                out[str(rnd)] = score_instance(inst, result, None, {})
+                scored = score_instance(inst, result, None, {})
+            if result.get("backend"):
+                scored["backend"] = result["backend"]
+            out[str(rnd)] = scored
         # Next round raw: kept verbatim + receipt spans + new filler
         # (~50% of original tokens) appended before tail.
         next_raw = []
@@ -333,14 +336,18 @@ def run_loss(*, scorer=None, scorer_mode: str = "heuristic",
         succ = successive(inst, 0.25, scorer=scorer)
         for rnd, scored in succ.items():
             slot = report["successive_jev_25pct"].setdefault(
-                rnd, {"retained": 0, "total": 0, "per_instance": []})
+                rnd, {"retained": 0, "total": 0, "per_instance": [], "backends": Counter()})
             slot["retained"] += scored["retained"]
             slot["total"] += scored["total"]
+            if scored.get("backend"):
+                slot["backends"][scored["backend"]] += 1
             slot["per_instance"].append(
                 {"seed": inst.seed, "recall": scored["recall"],
                  "losses": scored["losses"]})
     for rnd, slot in report["successive_jev_25pct"].items():
         slot["recall"] = round(slot["retained"] / slot["total"], 4)
+        if isinstance(slot.get("backends"), Counter):
+            slot["backends"] = dict(slot["backends"])
         print(f"successive jev 25% round {rnd}: recall {slot['recall']}")
 
     if "0.25" in report["arms"]["jev"] and "0.25" in report["arms"]["jev_narrowed"]:
@@ -358,7 +365,9 @@ def run_loss(*, scorer=None, scorer_mode: str = "heuristic",
     target = out_path or os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "results", "loss.json"
     )
-    os.makedirs(os.path.dirname(target), exist_ok=True)
+    parent = os.path.dirname(os.path.abspath(target))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     with open(target, "w", encoding="utf-8") as fh:
         json.dump(report, fh, indent=1)
     print(f"wrote {target}")

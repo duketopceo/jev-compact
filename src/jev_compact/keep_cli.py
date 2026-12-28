@@ -333,8 +333,11 @@ def _setup(args: argparse.Namespace) -> int:
     existed = target.is_file()
     cfg = dict(CONFIG_DEFAULTS)
     if existed and not args.force:
-        current, _sources, _warnings, _loaded = resolve_effective_config()
-        cfg.update(current)
+        from jev_compact.config import load_raw_config, validate_config
+
+        raw_file, _loaded = load_raw_config(target)
+        validated_file, _warnings = validate_config(raw_file, origin=str(target))
+        cfg.update(validated_file)
 
     if args.budget_ratio is not None:
         cfg["budget_ratio"] = args.budget_ratio
