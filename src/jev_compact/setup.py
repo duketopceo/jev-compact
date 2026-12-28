@@ -14,7 +14,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Iterator
 
 SUPPORTED = ("pi", "opencode")
-DEFAULT_PACKAGE = "npm:@duketopceo/keep-receipts"
+DEFAULT_PACKAGE_SPECS = {
+    "pi": "git:github.com/duketopceo/keep-receipts",
+    "opencode": "github:duketopceo/keep-receipts",
+}
 
 if TYPE_CHECKING:
     from mcp_restore.store import TombstoneStore
@@ -312,7 +315,7 @@ def _ledger_harnesses(ledger: dict) -> dict:
 
 
 def plan(home: Path, env: dict[str, str], *, all_supported: bool,
-         names: list[str] | None, package: str) -> list[dict]:
+         names: list[str] | None, package: str | None) -> list[dict]:
     changes = []
     specs = harnesses(home, env)
     ledger = _read_json(_ledger_path(home))
@@ -320,7 +323,8 @@ def plan(home: Path, env: dict[str, str], *, all_supported: bool,
     for name in _selected(home, env, all_supported, names):
         h = specs[name]
         data = _read_json(h.settings_path)
-        spec = _package_for(name, package)
+        spec = (_package_for(name, package) if package is not None
+                else DEFAULT_PACKAGE_SPECS[name])
         exists = _has_package(data, h, spec)
         changes.extend(_planned_removals(name, h, owned.get(name)))
         changes.append({
@@ -333,14 +337,14 @@ def plan(home: Path, env: dict[str, str], *, all_supported: bool,
 
 
 def apply(home: Path, env: dict[str, str], *, all_supported: bool,
-          names: list[str] | None, package: str) -> list[dict]:
+          names: list[str] | None, package: str | None) -> list[dict]:
     with _ledger_lock(home):
         return _apply_locked(
             home, env, all_supported=all_supported, names=names, package=package)
 
 
 def _apply_locked(home: Path, env: dict[str, str], *, all_supported: bool,
-                  names: list[str] | None, package: str) -> list[dict]:
+                  names: list[str] | None, package: str | None) -> list[dict]:
     changes = plan(home, env, all_supported=all_supported, names=names,
                    package=package)
     specs = harnesses(home, env)

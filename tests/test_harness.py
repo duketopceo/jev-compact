@@ -18,7 +18,8 @@ from mcp_restore.server import RestoreServer
 from mcp_restore.store import TombstoneStore, default_store_path
 
 REPO = Path(__file__).resolve().parents[1]
-PACKAGE = setup.DEFAULT_PACKAGE
+PI_PACKAGE = setup.DEFAULT_PACKAGE_SPECS["pi"]
+OPENCODE_PACKAGE = setup.DEFAULT_PACKAGE_SPECS["opencode"]
 
 
 def _env(home: Path, **extra: str) -> dict[str, str]:
@@ -262,8 +263,8 @@ def test_setup_dry_run_apply_idempotent_and_preserves_entries(tmp_path):
     oc_data = json.loads(oc_path.read_text())
     assert pi_data["theme"] == "dark"
     assert oc_data["$schema"] == "https://opencode.ai/config.json"
-    assert pi_data["packages"] == [PACKAGE]
-    assert oc_data["plugins"] == ["@duketopceo/keep-receipts"]
+    assert pi_data["packages"] == [PI_PACKAGE]
+    assert oc_data["plugins"] == [OPENCODE_PACKAGE]
     ledger = json.loads((home / ".config" / "keep-receipts" / "install.json").read_text())
     assert set(ledger["harnesses"]) == {"pi", "opencode"}
 
@@ -274,6 +275,22 @@ def test_setup_dry_run_apply_idempotent_and_preserves_entries(tmp_path):
     assert "pi: none" in second.stdout and "opencode: none" in second.stdout
     assert (pi_path.read_text(), oc_path.read_text(),
             (home / ".config" / "keep-receipts" / "install.json").read_text()) == snapshot
+
+
+def test_default_packages_use_github_per_harness_and_explicit_npm_prefix_is_normalized(tmp_path):
+    assert PI_PACKAGE == "git:github.com/duketopceo/keep-receipts"
+    assert OPENCODE_PACKAGE == "github:duketopceo/keep-receipts"
+    home = _detectable_home(tmp_path)
+    proc = _run(
+        "setup", "--harness", "pi", "--harness", "opencode", "--apply",
+        "--package", "npm:@duketopceo/keep-receipts", home=home,
+    )
+    assert proc.returncode == 0, proc.stderr
+    pi_data = json.loads((home / ".pi" / "agent" / "settings.json").read_text())
+    oc_data = json.loads(
+        (home / ".config" / "opencode" / "opencode.json").read_text())
+    assert pi_data["packages"] == ["npm:@duketopceo/keep-receipts"]
+    assert oc_data["plugins"] == ["@duketopceo/keep-receipts"]
 
 
 def test_status_reports_installed_harness_and_recorded_receipts(tmp_path):
@@ -366,7 +383,7 @@ def test_setup_reads_jsonc_with_comments_and_trailing_commas(tmp_path):
     data = json.loads(path.read_text())
     assert data["$schema"] == "https://opencode.ai/config.json"
     assert data["theme"] == "dark"
-    assert data["plugins"] == ["@duketopceo/keep-receipts"]
+    assert data["plugins"] == [OPENCODE_PACKAGE]
 
 
 def test_uninstall_removes_only_owned_entry(tmp_path):
@@ -379,7 +396,7 @@ def test_uninstall_removes_only_owned_entry(tmp_path):
     pi_path.write_text(json.dumps(data))
     dry = _run("uninstall", "--harness", "pi", "--dry-run", home=home)
     assert dry.returncode == 0 and "remove" in dry.stdout
-    assert PACKAGE in json.loads(pi_path.read_text())["packages"]
+    assert PI_PACKAGE in json.loads(pi_path.read_text())["packages"]
     removed = _run("uninstall", "--harness", "pi", home=home)
     assert removed.returncode == 0 and "removed" in removed.stdout
     assert json.loads(pi_path.read_text())["packages"] == ["user-package", "another-package"]
@@ -396,10 +413,10 @@ def test_reapply_with_new_package_uninstall_removes_all_owned_entries(tmp_path):
     applied = _run("setup", "--harness", "pi", "--apply", "--package", alternate,
                    home=home)
     assert applied.returncode == 0, applied.stderr
-    assert json.loads(pi_path.read_text())["packages"] == [PACKAGE, alternate]
+    assert json.loads(pi_path.read_text())["packages"] == [PI_PACKAGE, alternate]
     ledger_path = home / ".config" / "keep-receipts" / "install.json"
     ledger = json.loads(ledger_path.read_text())
-    assert ledger["harnesses"]["pi"]["packages"] == [PACKAGE, alternate]
+    assert ledger["harnesses"]["pi"]["packages"] == [PI_PACKAGE, alternate]
     removed = _run("uninstall", "--harness", "pi", home=home)
     assert removed.returncode == 0, removed.stderr
     assert "removed" in removed.stdout
@@ -410,7 +427,7 @@ def test_reapply_with_new_package_uninstall_removes_all_owned_entries(tmp_path):
 def test_setup_does_not_claim_or_remove_preexisting_package(tmp_path):
     home = _detectable_home(tmp_path)
     pi_path = home / ".pi" / "agent" / "settings.json"
-    pi_path.write_text(json.dumps({"packages": [PACKAGE]}))
+    pi_path.write_text(json.dumps({"packages": [PI_PACKAGE]}))
     proc = _run("setup", "--harness", "pi", "--apply", home=home)
     assert proc.returncode == 0, proc.stderr
     assert "pi: none" in proc.stdout
@@ -418,7 +435,7 @@ def test_setup_does_not_claim_or_remove_preexisting_package(tmp_path):
     assert ledger["harnesses"] == {}
     removed = _run("uninstall", "--harness", "pi", home=home)
     assert removed.returncode == 0
-    assert json.loads(pi_path.read_text())["packages"] == [PACKAGE]
+    assert json.loads(pi_path.read_text())["packages"] == [PI_PACKAGE]
 
 
 def test_doctor_reports_checks_without_printing_key(tmp_path):
@@ -482,7 +499,7 @@ def test_setup_preserves_config_symlink_and_mode(tmp_path):
     proc = _run("setup", "--harness", "pi", "--apply", home=home)
     assert proc.returncode == 0, proc.stderr
     assert link.is_symlink()
-    assert json.loads(real.read_text())["packages"] == [PACKAGE]
+    assert json.loads(real.read_text())["packages"] == [PI_PACKAGE]
     assert stat.S_IMODE(real.stat().st_mode) == 0o640
 
 
@@ -491,11 +508,11 @@ def test_uninstall_removes_only_first_owned_duplicate(tmp_path):
     pi_path = home / ".pi" / "agent" / "settings.json"
     assert _run("setup", "--harness", "pi", "--apply", home=home).returncode == 0
     data = json.loads(pi_path.read_text())
-    data["packages"] = [PACKAGE, "user-package", PACKAGE]
+    data["packages"] = [PI_PACKAGE, "user-package", PI_PACKAGE]
     pi_path.write_text(json.dumps(data), encoding="utf-8")
     proc = _run("uninstall", "--harness", "pi", home=home)
     assert proc.returncode == 0, proc.stderr
-    assert json.loads(pi_path.read_text())["packages"] == ["user-package", PACKAGE]
+    assert json.loads(pi_path.read_text())["packages"] == ["user-package", PI_PACKAGE]
 
 
 def test_project_id_matches_harness_algorithm(tmp_path):
@@ -535,7 +552,7 @@ def test_setup_xdg_path_change_plans_and_applies_old_removals(tmp_path):
     applied = _run("setup", "--harness", "opencode", "--apply", home=home,
                    extra={"XDG_CONFIG_HOME": str(old_root)})
     assert applied.returncode == 0, applied.stderr
-    assert json.loads(old_path.read_text())["plugins"] == ["@duketopceo/keep-receipts"]
+    assert json.loads(old_path.read_text())["plugins"] == [OPENCODE_PACKAGE]
     new_root = tmp_path / "xdg-new"
     new_path = new_root / "opencode" / "opencode.json"
     new_path.parent.mkdir(parents=True)
@@ -545,8 +562,8 @@ def test_setup_xdg_path_change_plans_and_applies_old_removals(tmp_path):
     dry = _run("setup", "--harness", "opencode", "--dry-run", home=home,
                extra={"XDG_CONFIG_HOME": str(new_root)})
     assert dry.returncode == 0, dry.stderr
-    assert f"opencode: remove @duketopceo/keep-receipts -> {old_path}" in dry.stdout
-    assert f"opencode: add @duketopceo/keep-receipts -> {new_path}" in dry.stdout
+    assert f"opencode: remove {OPENCODE_PACKAGE} -> {old_path}" in dry.stdout
+    assert f"opencode: add {OPENCODE_PACKAGE} -> {new_path}" in dry.stdout
     assert old_path.read_text() == old_before
     assert new_path.read_text() == new_before
     ledger_path = home / ".config" / "keep-receipts" / "install.json"
@@ -556,10 +573,10 @@ def test_setup_xdg_path_change_plans_and_applies_old_removals(tmp_path):
                    extra={"XDG_CONFIG_HOME": str(new_root)})
     assert applied.returncode == 0, applied.stderr
     assert json.loads(old_path.read_text())["plugins"] == []
-    assert json.loads(new_path.read_text())["plugins"] == ["@duketopceo/keep-receipts"]
+    assert json.loads(new_path.read_text())["plugins"] == [OPENCODE_PACKAGE]
     ledger = json.loads(ledger_path.read_text())
     assert ledger["harnesses"]["opencode"]["config"] == str(new_path)
-    assert ledger["harnesses"]["opencode"]["packages"] == ["@duketopceo/keep-receipts"]
+    assert ledger["harnesses"]["opencode"]["packages"] == [OPENCODE_PACKAGE]
 
 
 def test_setup_malformed_old_config_fails_before_any_write(tmp_path):
@@ -602,15 +619,15 @@ def test_setup_rolls_back_config_when_ledger_write_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(setup, "_write_json", failing_write)
     with pytest.raises(OSError):
         setup.apply(home, _env(home), all_supported=False, names=["pi"],
-                    package=PACKAGE)
+                    package=PI_PACKAGE)
     assert pi_path.read_text() == original
     assert not ledger_path.exists()
     monkeypatch.setattr(setup, "_write_json", real_write)
     setup.apply(home, _env(home), all_supported=False, names=["pi"],
-                package=PACKAGE)
-    assert json.loads(pi_path.read_text())["packages"] == [PACKAGE]
+                package=PI_PACKAGE)
+    assert json.loads(pi_path.read_text())["packages"] == [PI_PACKAGE]
     ledger = json.loads(ledger_path.read_text())
-    assert ledger["harnesses"]["pi"]["packages"] == [PACKAGE]
+    assert ledger["harnesses"]["pi"]["packages"] == [PI_PACKAGE]
 
 
 def test_setup_rolls_back_old_config_when_new_config_write_fails(
@@ -639,7 +656,7 @@ def test_setup_rolls_back_old_config_when_new_config_write_fails(
     env_new = _env(home, XDG_CONFIG_HOME=str(new_root))
     with pytest.raises(OSError):
         setup.apply(home, env_new, all_supported=False, names=["opencode"],
-                    package=PACKAGE)
+                    package=PI_PACKAGE)
     assert old_path.read_text() == old_before
     assert new_path.read_text() == new_before
     assert ledger_path.read_text() == ledger_before

@@ -95,9 +95,11 @@ keep-receipts setup --all --apply
 keep-receipts doctor
 ```
 
-Setup writes only detected harnesses and only entries it owns. It is idempotent
-and leaves unselected harnesses untouched. `keep-receipts uninstall --harness
-pi` removes only the owned package entry. See
+Setup defaults to public GitHub package sources and needs no npm release.
+Override with `--package` for a local checkout or pinned Git ref. It writes
+only detected harnesses and only entries it owns. It is idempotent and leaves
+unselected harnesses untouched. `keep-receipts uninstall --harness pi` removes
+only the owned package entry. See
 [`docs/keep-receipts/install.md`](docs/keep-receipts/install.md) for auth,
 override, fail-open, and agent-guided setup details.
 

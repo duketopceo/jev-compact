@@ -593,7 +593,7 @@ def _setup_config(args: argparse.Namespace) -> int:
 def _setup_harnesses(args: argparse.Namespace) -> int:
     home = Path.home()
     env = dict(os.environ)
-    package = args.package or harness_setup.DEFAULT_PACKAGE
+    package = args.package
     dry_run = (not args.apply) or args.dry_run
     try:
         if dry_run:
@@ -758,7 +758,8 @@ def _parser() -> argparse.ArgumentParser:
     st.add_argument("--force", action="store_true")
     st.add_argument("--all", action="store_true")
     st.add_argument("--harness", action="append", choices=harness_setup.SUPPORTED)
-    st.add_argument("--package", default=None)
+    st.add_argument("--package", default=None,
+                    help="package source override (local path, Git spec, or npm package)")
     st.add_argument("--dry-run", action="store_true")
     st.add_argument("--apply", action="store_true",
                     help="write harness registration changes")

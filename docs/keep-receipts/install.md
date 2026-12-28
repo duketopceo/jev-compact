@@ -32,13 +32,19 @@ keep-receipts setup --all --apply
 `--apply`, setup is always a dry run. A second apply reports `none` and writes
 nothing. Unselected harness files are never touched.
 
-The default package spec is `npm:@duketopceo/keep-receipts` for Pi and
-`@duketopceo/keep-receipts` for OpenCode (the `npm:` prefix is stripped there).
-Override it for a local path or git install:
+The default package source is the public GitHub repository:
+`git:github.com/duketopceo/keep-receipts` for Pi and
+`github:duketopceo/keep-receipts` for OpenCode. No npm publication is
+required. Override the source for a local checkout or a pinned Git ref:
 
 ```bash
 keep-receipts setup --harness pi --apply --package /path/to/keep-receipts
+keep-receipts setup --harness opencode --apply \
+  --package github:duketopceo/keep-receipts#v0.1.0
 ```
+
+Passing an explicit `npm:` spec for OpenCode strips that prefix. The npm
+package `@duketopceo/keep-receipts` is not published yet.
 
 Setup writes only these owned locations:
 
