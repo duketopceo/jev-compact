@@ -277,13 +277,30 @@ def _validate_core_output(parsed: object, input_spans: list[dict]) -> None:
         val = parsed.get(key)
         if not isinstance(val, int) or isinstance(val, bool):
             raise ValueError(f"missing or invalid compact-core key: {key}")
+    stats = parsed.get("stats")
+    if not isinstance(stats, dict):
+        raise ValueError("missing or invalid compact-core key: stats")
+    for key in ("spans", "kept", "tombstone_runs"):
+        val = stats.get(key)
+        if not isinstance(val, int) or isinstance(val, bool):
+            raise ValueError(f"missing or invalid compact-core stats key: {key}")
+    ratio = stats.get("ratio")
+    if not isinstance(ratio, (int, float)) or isinstance(ratio, bool):
+        raise ValueError("missing or invalid compact-core stats key: ratio")
+
     expected_ids = [str(sp["id"]) for sp in input_spans]
-    decision_ids = [
-        str(d["id"])
-        for d in parsed["decisions"]
-        if isinstance(d, dict) and "id" in d and d.get("decision") in ("keep", "tombstone")
-    ]
-    if len(decision_ids) != len(expected_ids) or set(decision_ids) != set(expected_ids):
+    decision_ids: list[str] = []
+    for index, decision in enumerate(parsed["decisions"]):
+        if not isinstance(decision, dict):
+            raise ValueError(f"compact-core decision {index} must be an object")
+        span_id = decision.get("id")
+        choice = decision.get("decision")
+        if not isinstance(span_id, str) or choice not in ("keep", "tombstone"):
+            raise ValueError(f"compact-core decision {index} is invalid")
+        decision_ids.append(span_id)
+    if len(decision_ids) != len(expected_ids) or len(set(decision_ids)) != len(decision_ids):
+        raise ValueError("compact-core decisions must cover each input span exactly once")
+    if set(decision_ids) != set(expected_ids):
         raise ValueError("compact-core decisions do not match input span IDs")
 
 
@@ -368,77 +385,108 @@ def _run_core_with_chunk_guard(
     tail_ids = {s.id for s in spans[-keep_n:]} if keep_n else set()
     pin_load = 0.8
     header_tokens = max(1, len(highlight_text) // 4)
-    mandatory_by_chunk: list[int] = []
+    # Separate tail/header overhead, head pins, and discretionary tokens per chunk.
+    base_by_chunk: list[int] = []
+    pins_by_chunk: list[int] = []
     disc_by_chunk: list[int] = []
     for ch in chunks:
-        ch_mand = header_tokens
+        ch_base = header_tokens
+        ch_pins = 0
         ch_disc = 0
         for sp in ch:
-            if sp.id in tail_ids or float(sp.load_bearing or 0.0) >= pin_load:
-                ch_mand += sp.token_est
+            if sp.id in tail_ids:
+                ch_base += sp.token_est
+            elif float(sp.load_bearing or 0.0) >= pin_load:
+                ch_pins += sp.token_est
             else:
                 ch_disc += sp.token_est
-        mandatory_by_chunk.append(ch_mand)
+        base_by_chunk.append(ch_base)
+        pins_by_chunk.append(ch_pins)
         disc_by_chunk.append(ch_disc)
 
-    total_mandatory = sum(mandatory_by_chunk)
-    discretionary_budget = max(0, int(budget) - total_mandatory)
+    total_mandatory = sum(base_by_chunk) + sum(pins_by_chunk)
+    max_discretionary = max(0, int(budget) - total_mandatory)
     total_disc_tokens = max(1, sum(disc_by_chunk))
 
-    kept_ids: list[str] = []
-    dropped_ids: list[str] = []
-    tombstones: list[dict] = []
-    decisions: list[dict] = []
-    text_parts: list[str] = []
-    tokens_before = 0
-    tokens_after = 0
-    tombstone_runs = 0
-    engine = "blood"
-    fb_reason: str | None = None
+    def run_chunks(discretionary_budget: int):
+        kept_ids: list[str] = []
+        dropped_ids: list[str] = []
+        tombstones: list[dict] = []
+        decisions: list[dict] = []
+        text_parts: list[str] = []
+        tokens_before = 0
+        tokens_after = 0
+        tombstone_runs = 0
+        engine = "blood"
+        fb_reason: str | None = None
 
-    for idx, ch in enumerate(chunks):
-        is_last = idx == len(chunks) - 1
-        ch_extra = int(discretionary_budget * (disc_by_chunk[idx] / total_disc_tokens))
-        ch_budget = max(1, mandatory_by_chunk[idx] + ch_extra)
-        ch_input = {
-            "budget_tokens": ch_budget,
-            "tail_keep": tail_keep if is_last else 0,
-            "highlight_text": highlight_text,
-            "spans": [s.to_core_dict() for s in ch],
+        for idx, ch in enumerate(chunks):
+            is_last = idx == len(chunks) - 1
+            ch_extra = int(discretionary_budget * (disc_by_chunk[idx] / total_disc_tokens))
+            # Head pins are always retained by the core, which may add them after
+            # discretionary spans. Funding only base+extra keeps pins reserved and
+            # bounds the chunk's pre-receipt output to base+extra+pins.
+            ch_budget = max(1, base_by_chunk[idx] + ch_extra)
+            ch_input = {
+                "budget_tokens": ch_budget,
+                "tail_keep": tail_keep if is_last else 0,
+                "highlight_text": highlight_text,
+                "spans": [s.to_core_dict() for s in ch],
+            }
+            ch_out, ch_engine, ch_fb = _run_core(
+                ch_input, core_path, require_core=require_core, core_timeout=core_timeout
+            )
+            if ch_engine != "blood":
+                engine = ch_engine
+            if ch_fb and (fb_reason is None or fb_reason == "binary_absent"):
+                fb_reason = ch_fb
+            kept_ids.extend(ch_out.get("kept_ids", []))
+            dropped_ids.extend(ch_out.get("dropped_ids", []))
+            tombstones.extend(ch_out.get("tombstones", []))
+            decisions.extend(ch_out.get("decisions", []))
+            tokens_before += int(ch_out.get("tokens_before", 0))
+            tokens_after += int(ch_out.get("tokens_after", 0))
+            tombstone_runs += int(ch_out.get("stats", {}).get("tombstone_runs", 0))
+            part_text = ch_out.get("text", "")
+            if part_text:
+                text_parts.append(part_text)
+
+        merged = {
+            "kept_ids": kept_ids,
+            "dropped_ids": dropped_ids,
+            "tombstones": tombstones,
+            "decisions": decisions,
+            "tokens_before": tokens_before,
+            "tokens_after": tokens_after,
+            "text": "\n\n".join(text_parts),
+            "stats": {
+                "spans": len(spans),
+                "kept": len(kept_ids),
+                "tombstone_runs": tombstone_runs,
+                "ratio": round(tokens_after / max(1, tokens_before), 4),
+            },
         }
-        ch_out, ch_engine, ch_fb = _run_core(
-            ch_input, core_path, require_core=require_core, core_timeout=core_timeout
-        )
-        if ch_engine != "blood":
-            engine = ch_engine
-        if ch_fb and (fb_reason is None or fb_reason == "binary_absent"):
-            fb_reason = ch_fb
-        kept_ids.extend(ch_out.get("kept_ids", []))
-        dropped_ids.extend(ch_out.get("dropped_ids", []))
-        tombstones.extend(ch_out.get("tombstones", []))
-        decisions.extend(ch_out.get("decisions", []))
-        tokens_before += int(ch_out.get("tokens_before", 0))
-        tokens_after += int(ch_out.get("tokens_after", 0))
-        tombstone_runs += int(ch_out.get("stats", {}).get("tombstone_runs", 0))
-        part_text = ch_out.get("text", "")
-        if part_text:
-            text_parts.append(part_text)
+        return merged, engine, fb_reason, tokens_after
 
-    merged = {
-        "kept_ids": kept_ids,
-        "dropped_ids": dropped_ids,
-        "tombstones": tombstones,
-        "decisions": decisions,
-        "tokens_before": tokens_before,
-        "tokens_after": tokens_after,
-        "text": "\n\n".join(text_parts),
-        "stats": {
-            "spans": len(spans),
-            "kept": len(kept_ids),
-            "tombstone_runs": tombstone_runs,
-            "ratio": round(tokens_after / max(1, tokens_before), 4),
-        },
-    }
+    merged, engine, fb_reason, tokens_after = run_chunks(max_discretionary)
+    if tokens_after > budget and max_discretionary > 0:
+        # Receipt runs are only known after selection. Find the largest
+        # discretionary budget whose complete output (receipts included) fits.
+        zero = run_chunks(0)
+        if zero[3] > budget:
+            merged, engine, fb_reason, tokens_after = zero
+        else:
+            best = zero
+            lo, hi = 0, max_discretionary
+            while lo + 1 < hi:
+                mid = (lo + hi) // 2
+                candidate = run_chunks(mid)
+                if candidate[3] <= budget:
+                    lo = mid
+                    best = candidate
+                else:
+                    hi = mid
+            merged, engine, fb_reason, tokens_after = best
     return merged, engine, fb_reason, len(chunks)
 
 

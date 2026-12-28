@@ -16,11 +16,17 @@ import hashlib
 import json
 import os
 import tempfile
+import time
 
 try:
     import fcntl
-except ImportError:  # pragma: no cover - non-POSIX fallback
+except ImportError:  # pragma: no cover - Windows fallback
     fcntl = None  # type: ignore[assignment]
+
+try:
+    import msvcrt
+except ImportError:  # pragma: no cover - POSIX fallback
+    msvcrt = None  # type: ignore[assignment]
 
 try:
     from .spans import Span
@@ -137,19 +143,52 @@ class ScoreCache:
             "corrupt_recovered": self.corrupt_recovered,
         }
 
+    @staticmethod
+    def _lock_fd(fd: int) -> None:
+        if fcntl is not None:
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX)
+                    return
+                except InterruptedError:
+                    continue
+        if msvcrt is not None:  # pragma: no cover - exercised on Windows
+            # msvcrt locks a byte range anchored at the current file offset.
+            # Ensure a byte exists so the lock is visible to other processes.
+            if os.fstat(fd).st_size == 0:
+                os.write(fd, b"\0")
+            deadline = time.monotonic() + 60.0
+            while True:
+                os.lseek(fd, 0, os.SEEK_SET)
+                try:
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    return
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.05)
+
+    @staticmethod
+    def _unlock_fd(fd: int) -> None:
+        if fcntl is not None:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        elif msvcrt is not None:  # pragma: no cover - exercised on Windows
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
     @contextlib.contextmanager
     def _save_lock(self, parent: str):
-        if fcntl is None or not self.path:
+        if not self.path or (fcntl is None and msvcrt is None):
             yield
             return
         lock_path = os.path.join(parent, f".{os.path.basename(self.path)}.lock")
         fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            self._lock_fd(fd)
             yield
         finally:
             try:
-                fcntl.flock(fd, fcntl.LOCK_UN)
+                self._unlock_fd(fd)
             except OSError:
                 pass
             try:

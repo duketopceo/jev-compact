@@ -90,11 +90,27 @@ def _run_cli_with_pg_cleanup(cmd, timeout):
         try:
             proc.communicate(timeout=0.5)
         except subprocess.TimeoutExpired:
+            pass
+        # The direct child may exit on SIGTERM while a descendant ignores it.
+        # Always sweep the process group after the grace period.
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except OSError:
                 proc.kill()
-            proc.communicate()
+            except OSError:
+                pass
+        try:
+            proc.communicate(timeout=1.0)
+        except subprocess.TimeoutExpired:
+            # Pipes inherited by an unkillable descendant must not hang the hook.
+            for stream in (proc.stdout, proc.stderr):
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
+            proc.wait()
         raise
 
 

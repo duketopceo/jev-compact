@@ -1,8 +1,10 @@
 """Regression tests for PR #10 review hardening fixes."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
+import shlex
 import sqlite3
 import stat
 import subprocess
@@ -141,17 +143,34 @@ def test_precompact_includes_deduped_receipts_and_filters_project(tmp_path: Path
 
 def test_warm_hook_skips_when_either_throttle_condition_fails(tmp_path: Path):
     transcript = tmp_path / "session.jsonl"
-    transcript.write_text("x" * 6000, encoding="utf-8")
+    rows = [
+        json.dumps({
+            "type": "user",
+            "message": {"role": "user", "content": f"valid event {i} " + "x" * 80},
+        })
+        for i in range(80)
+    ]
+    transcript.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    assert transcript.stat().st_size >= 6000
     plugin_dir = tmp_path / "plugin-data"
     sdir = plugin_dir / "sessions" / "sess-throttle"
     sdir.mkdir(parents=True)
     state_file = sdir / "warm-state.json"
 
+    invocation_log = tmp_path / "warm-invocations.log"
+    stub_cli = tmp_path / "stub-cli"
+    stub_cli.write_text(
+        '#!/bin/sh\nprintf "called\\n" >> "$WARM_STUB_LOG"\n',
+        encoding="utf-8",
+    )
+    stub_cli.chmod(0o755)
     env_extra = {
         "CLAUDE_PLUGIN_DATA": str(plugin_dir),
         "KEEP_RECEIPTS_LIVE_SCORING": "false",
         "KEEP_RECEIPTS_WARM_COOLDOWN": "60",
         "KEEP_RECEIPTS_WARM_MIN_DELTA": "4096",
+        "KEEP_RECEIPTS_BIN": str(stub_cli),
+        "WARM_STUB_LOG": str(invocation_log),
     }
 
     # Case 1: cooldown NOT elapsed (10s ago), even though growth >= 4KB -> must skip
@@ -168,10 +187,11 @@ def test_warm_hook_skips_when_either_throttle_condition_fails(tmp_path: Path):
     )
     assert r1.returncode == 0
     assert state_file.stat().st_mtime_ns == mtime1
+    assert not invocation_log.exists()
 
     # Case 2: cooldown elapsed (120s ago), but growth == 0 (< 4KB) -> must skip
     state_file.write_text(
-        json.dumps({"warmed_at_epoch": time.time() - 120, "transcript_bytes": 6000}),
+        json.dumps({"warmed_at_epoch": time.time() - 120, "transcript_bytes": transcript.stat().st_size}),
         encoding="utf-8",
     )
     mtime2 = state_file.stat().st_mtime_ns
@@ -183,6 +203,54 @@ def test_warm_hook_skips_when_either_throttle_condition_fails(tmp_path: Path):
     )
     assert r2.returncode == 0
     assert state_file.stat().st_mtime_ns == mtime2
+    assert not invocation_log.exists()
+
+
+def test_precompact_kills_sigterm_ignoring_descendant_after_grace(tmp_path: Path):
+    spec = importlib.util.spec_from_file_location(
+        "precompact_hook_under_test", HOOKS_DIR / "precompact.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+
+    pid_file = tmp_path / "child.pid"
+    child_code = (
+        "import signal, time; "
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        "time.sleep(30)"
+    )
+    parent_code = (
+        "import subprocess, sys, time; "
+        "from pathlib import Path; "
+        f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}]); "
+        f"Path({str(pid_file)!r}).write_text(str(child.pid)); "
+        "time.sleep(30)"
+    )
+    with pytest.raises(subprocess.TimeoutExpired):
+        module._run_cli_with_pg_cleanup([sys.executable, "-c", parent_code], 0.8)
+
+    child_pid = int(pid_file.read_text(encoding="utf-8"))
+    deadline = time.monotonic() + 5.0
+    gone = False
+    while time.monotonic() < deadline:
+        try:
+            os.kill(child_pid, 0)
+        except ProcessLookupError:
+            gone = True
+            break
+        except PermissionError:
+            pass
+        status = subprocess.run(
+            ["ps", "-p", str(child_pid), "-o", "stat="],
+            capture_output=True,
+            text=True,
+        )
+        if not status.stdout.strip() or status.stdout.strip().startswith("Z"):
+            gone = True
+            break
+        time.sleep(0.05)
+    assert gone, f"descendant {child_pid} survived process-group cleanup"
 
 
 def test_summarize_redaction_handles_string_findings():
@@ -299,6 +367,117 @@ def test_score_cache_preserves_insertion_order_and_merges_concurrent_writers(tmp
     assert merged.get(s_a, "hl1", "heuristic") == (0.2, 0.3)
     assert merged.get(s_b, "hl1", "heuristic") == (0.8, 0.9)
 
+    # Multiple processes writing overlapping files must not lose entries.
+    process_path = tmp_path / "process-cache.json"
+    worker_script = r"""
+import sys, time
+from shell.cache import ScoreCache
+from shell.spans import Span
+
+path, worker, count, start = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4])
+while time.time() < start:
+    time.sleep(0.001)
+for i in range(count):
+    cache = ScoreCache(path, max_entries=1000)
+    span = Span(
+        id="s%d" % (worker * 1000 + i),
+        kind="tool",
+        text="worker %d entry %d payload-xxxxxxxx" % (worker, i),
+        position=i,
+    )
+    cache.put(span, "hl1", 0.1 * (worker + 1), 0.2, "heuristic")
+    cache.save()
+"""
+    workers, per_worker = 6, 16
+    start_at = time.time() + 0.4
+    env = dict(os.environ)
+    env["PYTHONPATH"] = f"{REPO}{os.pathsep}{REPO / 'src'}"
+    procs = [
+        subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                worker_script,
+                str(process_path),
+                str(worker),
+                str(per_worker),
+                str(start_at),
+            ],
+            cwd=str(REPO),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for worker in range(workers)
+    ]
+    for proc in procs:
+        stdout, stderr = proc.communicate(timeout=30)
+        assert proc.returncode == 0, f"worker failed: {stdout}\n{stderr}"
+    persisted = json.loads(process_path.read_text(encoding="utf-8"))["entries"]
+    assert len(persisted) == workers * per_worker
+
+
+def test_score_cache_uses_msvcrt_when_posix_fcntl_is_unavailable(tmp_path, monkeypatch):
+    import shell.cache as cache_module
+
+    calls = []
+
+    class FakeMsvcrt:
+        LK_NBLCK = 1
+        LK_UNLCK = 2
+
+        @staticmethod
+        def locking(fd, mode, count):
+            calls.append((mode, count))
+
+    monkeypatch.setattr(cache_module, "fcntl", None)
+    monkeypatch.setattr(cache_module, "msvcrt", FakeMsvcrt)
+    cache = ScoreCache(str(tmp_path / "win-cache.json"))
+    cache.put(Span(id="s0", kind="tool", text="windows lock path", position=0), "hl1", 0.4, 0.5)
+    cache.save()
+    assert calls == [(FakeMsvcrt.LK_NBLCK, 1), (FakeMsvcrt.LK_UNLCK, 1)]
+
+
+def test_chunk_budget_keeps_lower_scored_pins_within_budget():
+    spans = []
+    pin_ids = []
+    for idx in range(2):
+        pin = Span(
+            id=f"p{idx}",
+            kind="user_turn",
+            text=f"pinned constraint {idx}",
+            token_est=100,
+            relevance=0.0,
+            load_bearing=0.8,
+            position=len(spans),
+        )
+        pin_ids.append(pin.id)
+        spans.append(pin)
+        for j in range(3):
+            spans.append(
+                Span(
+                    id=f"d{idx}{j}",
+                    kind="tool",
+                    text=f"discretionary {idx}-{j}",
+                    token_est=100,
+                    relevance=1.0,
+                    load_bearing=0.6,
+                    position=len(spans),
+                )
+            )
+    out, _eng, _fb, chunks = _run_core_with_chunk_guard(
+        spans,
+        budget=402,
+        tail_keep=0,
+        highlight_text="h",
+        core_path=None,
+        chunk_max_spans=4,
+    )
+    assert chunks == 2
+    assert set(pin_ids).issubset(set(out["kept_ids"]))
+    assert out["tokens_after"] <= 402
+
 
 def test_chunk_budget_reserves_mandatory_tokens_and_tail_byte_limit():
     # 100 spans, 20 pinned (load_bearing=0.9), budget=3000 -> chunked must not overshoot dramatically
@@ -357,6 +536,76 @@ def test_malformed_core_output_falls_back_to_python(tmp_path: Path):
     assert engine == "python"
     assert fb == "malformed_output"
     assert len(out["decisions"]) == 1
+
+
+def _write_fake_core(tmp_path: Path, payload: dict) -> Path:
+    fake_core = tmp_path / "fake-core"
+    fake_core.write_text(
+        "#!/bin/sh\ncat >/dev/null\n"
+        f"printf '%s\\n' {shlex.quote(json.dumps(payload))}\n",
+        encoding="utf-8",
+    )
+    fake_core.chmod(0o755)
+    return fake_core
+
+
+def _single_span_core_input() -> dict:
+    return {
+        "budget_tokens": 500,
+        "tail_keep": 1,
+        "highlight_text": "test",
+        "spans": [
+            Span(
+                id="s0",
+                kind="user_turn",
+                text="hello world",
+                position=0,
+                relevance=0.5,
+                load_bearing=0.5,
+            ).to_core_dict()
+        ],
+    }
+
+
+def _valid_core_payload() -> dict:
+    return {
+        "decisions": [{"id": "s0", "decision": "keep"}],
+        "kept_ids": ["s0"],
+        "dropped_ids": [],
+        "tombstones": [],
+        "tokens_before": 3,
+        "tokens_after": 3,
+        "stats": {"spans": 1, "kept": 1, "tombstone_runs": 0, "ratio": 1.0},
+        "text": "ok",
+    }
+
+
+def test_null_decision_entry_falls_back_and_require_core_fails(tmp_path: Path):
+    payload = _valid_core_payload()
+    payload["decisions"].append(None)
+    fake_core = _write_fake_core(tmp_path, payload)
+    core_input = _single_span_core_input()
+
+    out, engine, fb = _run_core(core_input, str(fake_core))
+    assert engine == "python"
+    assert fb == "malformed_output"
+    assert len(out["decisions"]) == 1
+    with pytest.raises(RuntimeError, match="malformed output"):
+        _run_core(core_input, str(fake_core), require_core=True)
+
+
+def test_missing_stats_falls_back_and_require_core_fails(tmp_path: Path):
+    payload = _valid_core_payload()
+    payload.pop("stats")
+    fake_core = _write_fake_core(tmp_path, payload)
+    core_input = _single_span_core_input()
+
+    out, engine, fb = _run_core(core_input, str(fake_core))
+    assert engine == "python"
+    assert fb == "malformed_output"
+    assert len(out["decisions"]) == 1
+    with pytest.raises(RuntimeError, match="malformed output"):
+        _run_core(core_input, str(fake_core), require_core=True)
 
 
 def test_slot_pool_storage_error_maps_to_scorer_unavailable(tmp_path: Path):
