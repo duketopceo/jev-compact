@@ -7,8 +7,9 @@ The compact-core input shape matches the fixtures exactly
 so no adaptation layer is needed; scored spans are serialized as-is and
 piped to the binary on stdin.
 
-Run:  python3 -m shell.pipeline [--tokens 110000] [--budget-ratio 0.25]
-      (from ~/workspace/jev-compact-blood) -- writes results/pipeline.json
+Run from the repository root:
+      python3 -m shell.pipeline [--tokens 110000] [--budget-ratio 0.25]
+writes results/pipeline.json.
 Synthetic data only. No network, no keys: the offline heuristic scorer
 is used unless a caller injects another scorer.
 """
@@ -199,15 +200,11 @@ def store_tombstones(spans, decisions, store, session_id="default",
     return {sid: r["id"] for sid, r in zip(ids, receipts)}
 
 
-def _run_core(core_input: dict, core_path: str | None) -> dict:
-    """Run Blood when the binary exists; otherwise use the parity fallback."""
-    if core_path and os.path.isfile(core_path) and os.access(core_path, os.X_OK):
-        proc = subprocess.run([core_path], input=json.dumps(core_input),
-                              capture_output=True, text=True, timeout=300)
-        if proc.returncode != 0:
-            raise RuntimeError(
-                f"compact-core exited {proc.returncode}: {proc.stderr[:300]}")
-        return json.loads(proc.stdout)
+DEFAULT_CHUNK_MAX_SPANS = 15_000
+DEFAULT_CHUNK_MAX_BYTES = 12 * 1024 * 1024
+
+
+def _py_compact(core_input: dict) -> dict:
     try:
         from .core import compact as py_compact
     except ImportError:  # pragma: no cover
@@ -215,19 +212,365 @@ def _run_core(core_input: dict, core_path: str | None) -> dict:
     return py_compact(core_input)
 
 
+def _run_core(core_input: dict, core_path: str | None, *,
+              require_core: bool = False,
+              core_timeout: float = 300.0) -> tuple[dict, str, str | None]:
+    """Run Blood when healthy; otherwise fall back to the parity Python core.
+
+    Returns (result_dict, core_engine, fallback_reason). When require_core=True,
+    any Blood binary absence or failure raises RuntimeError instead of falling back.
+    """
+    if not core_path or not os.path.isfile(core_path):
+        if require_core:
+            raise RuntimeError(f"compact-core binary not found: {core_path}")
+        return _py_compact(core_input), "python", "binary_absent"
+
+    if not os.access(core_path, os.X_OK):
+        if require_core:
+            raise RuntimeError(f"compact-core binary is not executable: {core_path}")
+        return _py_compact(core_input), "python", "not_executable"
+
+    child_env = {
+        k: v for k, v in os.environ.items() if k != "OPENROUTER_API_KEY"
+    }
+    try:
+        proc = subprocess.run(
+            [core_path],
+            input=json.dumps(core_input),
+            capture_output=True,
+            text=True,
+            timeout=core_timeout,
+            env=child_env,
+        )
+    except subprocess.TimeoutExpired as exc:
+        if require_core:
+            raise RuntimeError(f"compact-core timed out after {core_timeout}s") from exc
+        return _py_compact(core_input), "python", "timeout"
+    except OSError as exc:
+        if require_core:
+            raise RuntimeError(f"compact-core exec error: {exc}") from exc
+        return _py_compact(core_input), "python", "exec_error"
+
+    if proc.returncode != 0:
+        if require_core:
+            raise RuntimeError(
+                f"compact-core exited {proc.returncode}: {proc.stderr[:300]}")
+        return _py_compact(core_input), "python", f"nonzero_exit_{proc.returncode}"
+
+    try:
+        parsed = json.loads(proc.stdout)
+        _validate_core_output(parsed, core_input.get("spans", []))
+        return parsed, "blood", None
+    except (json.JSONDecodeError, ValueError) as exc:
+        if require_core:
+            raise RuntimeError(f"compact-core malformed output: {exc}") from exc
+        return _py_compact(core_input), "python", "malformed_output"
+
+
+def _validate_core_output(parsed: object, input_spans: list[dict]) -> None:
+    if not isinstance(parsed, dict):
+        raise ValueError("compact-core output must be a JSON object")
+    required_lists = ("decisions", "kept_ids", "dropped_ids", "tombstones")
+    for key in required_lists:
+        if key not in parsed or not isinstance(parsed[key], list):
+            raise ValueError(f"missing or invalid compact-core key: {key}")
+    if "text" not in parsed or not isinstance(parsed["text"], str):
+        raise ValueError("missing or invalid compact-core key: text")
+    for key in ("tokens_before", "tokens_after"):
+        val = parsed.get(key)
+        if not isinstance(val, int) or isinstance(val, bool):
+            raise ValueError(f"missing or invalid compact-core key: {key}")
+    stats = parsed.get("stats")
+    if not isinstance(stats, dict):
+        raise ValueError("missing or invalid compact-core key: stats")
+    for key in ("spans", "kept", "tombstone_runs"):
+        val = stats.get(key)
+        if not isinstance(val, int) or isinstance(val, bool):
+            raise ValueError(f"missing or invalid compact-core stats key: {key}")
+    ratio = stats.get("ratio")
+    if not isinstance(ratio, (int, float)) or isinstance(ratio, bool):
+        raise ValueError("missing or invalid compact-core stats key: ratio")
+
+    expected_ids = [str(sp["id"]) for sp in input_spans]
+    decision_ids: list[str] = []
+    for index, decision in enumerate(parsed["decisions"]):
+        if not isinstance(decision, dict):
+            raise ValueError(f"compact-core decision {index} must be an object")
+        span_id = decision.get("id")
+        choice = decision.get("decision")
+        if not isinstance(span_id, str) or choice not in ("keep", "tombstone"):
+            raise ValueError(f"compact-core decision {index} is invalid")
+        decision_ids.append(span_id)
+    if len(decision_ids) != len(expected_ids) or len(set(decision_ids)) != len(decision_ids):
+        raise ValueError("compact-core decisions must cover each input span exactly once")
+    if set(decision_ids) != set(expected_ids):
+        raise ValueError("compact-core decisions do not match input span IDs")
+
+
+def _serialized_span_bytes(sp: Span) -> int:
+    return len(json.dumps(sp.to_core_dict()).encode("utf-8")) + 2
+
+
+def _partition_spans_for_chunks(
+    spans: list[Span],
+    tail_keep: int,
+    max_spans: int,
+    max_bytes: int,
+) -> list[list[Span]]:
+    """Split oversized span lists into bounded contiguous chunks keeping global tail intact."""
+    if not spans:
+        return []
+    keep_n = max(0, min(int(tail_keep), len(spans)))
+    head = spans[:-keep_n] if keep_n else list(spans)
+    tail = spans[-keep_n:] if keep_n else []
+
+    chunks: list[list[Span]] = []
+    chunk_bytes: list[int] = []
+    cur: list[Span] = []
+    cur_bytes = 0
+    for sp in head:
+        sp_bytes = _serialized_span_bytes(sp)
+        if cur and (len(cur) >= max_spans or cur_bytes + sp_bytes > max_bytes):
+            chunks.append(cur)
+            chunk_bytes.append(cur_bytes)
+            cur = []
+            cur_bytes = 0
+        cur.append(sp)
+        cur_bytes += sp_bytes
+    if cur:
+        chunks.append(cur)
+        chunk_bytes.append(cur_bytes)
+    if tail:
+        tail_bytes = sum(_serialized_span_bytes(sp) for sp in tail)
+        if (
+            chunks
+            and (len(chunks[-1]) + len(tail) <= max_spans)
+            and (chunk_bytes[-1] + tail_bytes <= max_bytes)
+        ):
+            chunks[-1].extend(tail)
+        else:
+            chunks.append(tail)
+    return chunks
+
+
+def _run_core_with_chunk_guard(
+    spans: list[Span],
+    budget: int,
+    tail_keep: int,
+    highlight_text: str,
+    core_path: str | None,
+    *,
+    require_core: bool = False,
+    core_timeout: float = 300.0,
+    chunk_max_spans: int = DEFAULT_CHUNK_MAX_SPANS,
+    chunk_max_bytes: int = DEFAULT_CHUNK_MAX_BYTES,
+) -> tuple[dict, str, str | None, int]:
+    """Run core once for normal transcripts, or chunk deterministically for giant ones."""
+    est_bytes = (
+        len(json.dumps(highlight_text).encode("utf-8"))
+        + 64
+        + sum(_serialized_span_bytes(s) for s in spans)
+    )
+    if len(spans) <= chunk_max_spans and est_bytes <= chunk_max_bytes:
+        core_input = {
+            "budget_tokens": budget,
+            "tail_keep": tail_keep,
+            "highlight_text": highlight_text,
+            "spans": [s.to_core_dict() for s in spans],
+        }
+        out, engine, fb_reason = _run_core(
+            core_input, core_path, require_core=require_core, core_timeout=core_timeout
+        )
+        return out, engine, fb_reason, 1
+
+    chunks = _partition_spans_for_chunks(spans, tail_keep, chunk_max_spans, chunk_max_bytes)
+    keep_n = max(0, min(int(tail_keep), len(spans)))
+    tail_ids = {s.id for s in spans[-keep_n:]} if keep_n else set()
+    pin_load = 0.8
+    header_tokens = max(1, len(highlight_text) // 4)
+    # Separate tail/header overhead, head pins, and discretionary tokens per chunk.
+    base_by_chunk: list[int] = []
+    pins_by_chunk: list[int] = []
+    disc_by_chunk: list[int] = []
+    for ch in chunks:
+        ch_base = header_tokens
+        ch_pins = 0
+        ch_disc = 0
+        for sp in ch:
+            if sp.id in tail_ids:
+                ch_base += sp.token_est
+            elif float(sp.load_bearing or 0.0) >= pin_load:
+                ch_pins += sp.token_est
+            else:
+                ch_disc += sp.token_est
+        base_by_chunk.append(ch_base)
+        pins_by_chunk.append(ch_pins)
+        disc_by_chunk.append(ch_disc)
+
+    total_mandatory = sum(base_by_chunk) + sum(pins_by_chunk)
+    max_discretionary = max(0, int(budget) - total_mandatory)
+    total_disc_tokens = max(1, sum(disc_by_chunk))
+
+    def run_chunks(discretionary_budget: int):
+        kept_ids: list[str] = []
+        dropped_ids: list[str] = []
+        tombstones: list[dict] = []
+        decisions: list[dict] = []
+        text_parts: list[str] = []
+        tokens_before = 0
+        tokens_after = 0
+        tombstone_runs = 0
+        engine = "blood"
+        fb_reason: str | None = None
+
+        for idx, ch in enumerate(chunks):
+            is_last = idx == len(chunks) - 1
+            ch_extra = int(discretionary_budget * (disc_by_chunk[idx] / total_disc_tokens))
+            # Head pins are always retained by the core, which may add them after
+            # discretionary spans. Funding only base+extra keeps pins reserved and
+            # bounds the chunk's pre-receipt output to base+extra+pins.
+            ch_budget = max(1, base_by_chunk[idx] + ch_extra)
+            ch_input = {
+                "budget_tokens": ch_budget,
+                "tail_keep": tail_keep if is_last else 0,
+                "highlight_text": highlight_text,
+                "spans": [s.to_core_dict() for s in ch],
+            }
+            ch_out, ch_engine, ch_fb = _run_core(
+                ch_input, core_path, require_core=require_core, core_timeout=core_timeout
+            )
+            if ch_engine != "blood":
+                engine = ch_engine
+            if ch_fb and (fb_reason is None or fb_reason == "binary_absent"):
+                fb_reason = ch_fb
+            kept_ids.extend(ch_out.get("kept_ids", []))
+            dropped_ids.extend(ch_out.get("dropped_ids", []))
+            tombstones.extend(ch_out.get("tombstones", []))
+            decisions.extend(ch_out.get("decisions", []))
+            tokens_before += int(ch_out.get("tokens_before", 0))
+            tokens_after += int(ch_out.get("tokens_after", 0))
+            tombstone_runs += int(ch_out.get("stats", {}).get("tombstone_runs", 0))
+            part_text = ch_out.get("text", "")
+            if part_text:
+                text_parts.append(part_text)
+
+        merged = {
+            "kept_ids": kept_ids,
+            "dropped_ids": dropped_ids,
+            "tombstones": tombstones,
+            "decisions": decisions,
+            "tokens_before": tokens_before,
+            "tokens_after": tokens_after,
+            "text": "\n\n".join(text_parts),
+            "stats": {
+                "spans": len(spans),
+                "kept": len(kept_ids),
+                "tombstone_runs": tombstone_runs,
+                "ratio": round(tokens_after / max(1, tokens_before), 4),
+            },
+        }
+        return merged, engine, fb_reason, tokens_after
+
+    merged, engine, fb_reason, tokens_after = run_chunks(max_discretionary)
+    if tokens_after > budget and max_discretionary > 0:
+        # Receipt runs are only known after selection. Find the largest
+        # discretionary budget whose complete output (receipts included) fits.
+        zero = run_chunks(0)
+        if zero[3] > budget:
+            merged, engine, fb_reason, tokens_after = zero
+        else:
+            best = zero
+            lo, hi = 0, max_discretionary
+            while lo + 1 < hi:
+                mid = (lo + hi) // 2
+                candidate = run_chunks(mid)
+                if candidate[3] <= budget:
+                    lo = mid
+                    best = candidate
+                else:
+                    hi = mid
+            merged, engine, fb_reason, tokens_after = best
+    return merged, engine, fb_reason, len(chunks)
+
+
+def warm_pipeline_spans(
+    spans: list[Span],
+    highlight_text: str = HIGHLIGHT,
+    *,
+    scorer=None,
+    cache: ScoreCache | None = None,
+    tail_keep: int = 4,
+    narrow_share: float | None = 0.15,
+) -> dict:
+    """Pre-score borderline spans into ScoreCache without running core or writing tombstones."""
+    scorer = scorer or HeuristicScorer()
+    cache = cache if cache is not None else ScoreCache()
+    timings: dict[str, float] = {}
+
+    t0 = time.perf_counter()
+    split_spans = split_giant_spans(spans)
+    timings["split_ms"] = (time.perf_counter() - t0) * 1000
+
+    t0 = time.perf_counter()
+    pre = prefilter(split_spans, tail_keep=tail_keep)
+    timings["prefilter_ms"] = (time.perf_counter() - t0) * 1000
+
+    to_score = pre.borderline
+    if narrow_share is not None:
+        t0 = time.perf_counter()
+        narrowed = narrow(pre.borderline, highlight_text, target_share=narrow_share)
+        timings["narrow_ms"] = (time.perf_counter() - t0) * 1000
+        to_score = narrowed.to_scorer
+
+    t0 = time.perf_counter()
+    gated = [gate_span(s) for s in to_score]
+    timings["redaction_gate_ms"] = (time.perf_counter() - t0) * 1000
+
+    t0 = time.perf_counter()
+    local_ids = {s.id for s, g in zip(to_score, gated) if g.sensitivity != "none"}
+    remote_spans = [s for s in to_score if s.id not in local_ids]
+    local_spans = [s for s in to_score if s.id in local_ids]
+    score_stats = prescore(remote_spans, highlight_text, scorer, cache)
+    if local_spans:
+        h_scores = HeuristicScorer().score(local_spans, highlight_text).scores
+        for s in local_spans:
+            rel, load = h_scores[s.id]
+            cache.put(s, score_stats["highlight_version"], rel, load, "heuristic-local")
+        cache.save()
+    timings["scoring_ms"] = (time.perf_counter() - t0) * 1000
+    timings["total_ms"] = sum(timings.values())
+
+    return {
+        "spans_in": len(spans),
+        "spans": len(split_spans),
+        "to_scorer": len(to_score),
+        "local_scored": len(local_spans),
+        "cache_hits": score_stats["cache_hits"],
+        "scored_fresh": score_stats["scored_fresh"],
+        "backend": score_stats["backend"],
+        "highlight_version": score_stats["highlight_version"],
+        "cache": cache.stats(),
+        "timings_ms": {k: round(v, 3) for k, v in timings.items()},
+    }
+
+
 def run_pipeline_spans(spans, highlight_text=HIGHLIGHT,
                        budget_ratio=None, budget_tokens=None, scorer=None,
                        cache=None, core_path=DEFAULT_CORE, tail_keep=4,
                        narrow_share=0.15, legacy=False, store=None,
                        session_id="default", pin_share=0.60,
-                       include_text=False, harness="unknown"):
+                       include_text=False, harness="unknown",
+                       require_core=False, core_timeout=300.0,
+                       chunk_max_spans=DEFAULT_CHUNK_MAX_SPANS,
+                       chunk_max_bytes=DEFAULT_CHUNK_MAX_BYTES):
     """Adapter entry point: list[Span] in transcript order -> report.
 
     Fixed path (2026-12-26 corpus): split giant spans -> prefilter ->
     narrow (hard band cap, local load capped below pin) -> full-text
-    gate on scorer band -> prescore -> pin budget cap -> Blood core.
+    gate on scorer band -> prescore -> pin budget cap -> Blood core
+    (with chunk guard and graceful Python fallback).
     legacy=True reproduces pre-fix behavior for before/after measure.
-    Report is JSON-safe except decisions; no span text.
+    Report is JSON-safe except decisions; no span text unless include_text=True.
     """
     scorer = scorer or HeuristicScorer()
     cache = cache if cache is not None else ScoreCache()
@@ -293,11 +636,18 @@ def run_pipeline_spans(spans, highlight_text=HIGHLIGHT,
                                   pin_share=pin_share)
         timings["pin_budget_ms"] = (time.perf_counter() - t0) * 1000
 
-    core_input = {"budget_tokens": budget, "tail_keep": tail_keep,
-                  "highlight_text": highlight_text,
-                  "spans": [s.to_core_dict() for s in spans]}
     t0 = time.perf_counter()
-    core_out = _run_core(core_input, core_path)
+    core_out, core_engine, core_fallback_reason, chunk_count = _run_core_with_chunk_guard(
+        spans,
+        budget,
+        tail_keep,
+        highlight_text,
+        core_path,
+        require_core=require_core,
+        core_timeout=core_timeout,
+        chunk_max_spans=chunk_max_spans,
+        chunk_max_bytes=chunk_max_bytes,
+    )
     timings["compact_core_ms"] = (time.perf_counter() - t0) * 1000
     core_out["text"] = redact(core_out["text"]).text
     for tb in core_out.get("tombstones", []):
@@ -329,11 +679,16 @@ def run_pipeline_spans(spans, highlight_text=HIGHLIGHT,
         model_scores=model_scores if is_remote else None,
         heuristic_scores=heuristic_scores if is_remote else None,
         store_map=store_map,
-        scorer_flags=score_stats.get("flags") or [])
+        scorer_flags=score_stats.get("flags") or [],
+        core_fallback_reason=core_fallback_reason)
     timings["total_ms"] = sum(timings.values())
     overshoot = max(0, core_out["tokens_after"] - budget)
     report = {
         "spans": len(spans), "spans_in": spans_in, "legacy": legacy,
+        "core_engine": core_engine,
+        "core_fallback_reason": core_fallback_reason,
+        "chunked": chunk_count > 1,
+        "chunk_count": chunk_count,
         "prefilter": pre.stats(),
         "redaction": {"borderline_gated": len(gated), "flagged": flagged,
                       "sensitivity_counts": _count_sensitivity(spans)},

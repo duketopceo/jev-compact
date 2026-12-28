@@ -1,6 +1,6 @@
 """Offline tests for the shell. Mocked/recorded Decisions responses only;
 no network, no keys (a fake key string is used to prove it never lands
-in a request body). Run from ~/workspace/jev-compact-blood:
+in a request body). Run from the repository root:
     python3 -m unittest discover -s shell/tests -v
 """
 import json
@@ -515,6 +515,59 @@ class TestEndToEnd(unittest.TestCase):
         transcript = generate_synthetic(20_000)
         spans = segment(transcript)
         self.assertGreaterEqual(sum(s.token_est for s in spans), 20_000)
+
+    def test_score_cache_backend_scoping_corrupt_recovery_and_cap(self):
+        import concurrent.futures
+        from shell.cache import ScoreCache, prescore
+        from shell.scorer import HeuristicScorer, ScoreResult, Scorer
+
+        class FixedScorer(Scorer):
+            name = "typesafe/jev-1.16"
+            def score(self, spans, highlight_text, highlight_version=""):
+                return ScoreResult(
+                    scores={s.id: (0.91, 0.88) for s in spans},
+                    backend=self.name,
+                )
+
+        with tempfile.TemporaryDirectory() as td:
+            cpath = os.path.join(td, "score-cache.json")
+            # 1. Corrupt file recovers cleanly without crashing
+            with open(cpath, "w", encoding="utf-8") as fh:
+                fh.write("{corrupt json")
+            cache = ScoreCache(cpath, max_entries=3)
+            self.assertTrue(cache.corrupt_recovered)
+
+            # 2. Heuristic cache entry does not poison live scorer
+            s0 = Span(id="s0", kind="assistant_text", text="important detail")
+            st1 = prescore([s0], HIGHLIGHT, HeuristicScorer(), cache)
+            self.assertEqual(st1["scored_fresh"], 1)
+            st2 = prescore([s0], HIGHLIGHT, FixedScorer(), cache)
+            self.assertEqual(st2["scored_fresh"], 1)
+            self.assertAlmostEqual(s0.relevance, 0.91)
+            # Re-running live scorer hits cache
+            st3 = prescore([s0], HIGHLIGHT, FixedScorer(), cache)
+            self.assertEqual(st3["cache_hits"], 1)
+            self.assertEqual(st3["scored_fresh"], 0)
+
+            # 3. Max entries cap trims oldest on put/save
+            for i in range(1, 6):
+                cache.put(Span(id=f"s{i}", kind="tool", text=f"item {i}"),
+                          "hl", 0.5, 0.5, "heuristic")
+            cache.save()
+            reloaded = ScoreCache(cpath, max_entries=3)
+            self.assertLessEqual(reloaded.stats()["entries"], 3)
+
+            # 4. Concurrent saves never collide on shared .tmp filename
+            def save_worker(i):
+                wc = ScoreCache(cpath)
+                wc.put(Span(id=f"w{i}", kind="tool", text=f"worker {i}"),
+                       "hl", 0.4, 0.4, "heuristic")
+                wc.save()
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+                list(pool.map(save_worker, range(16)))
+            final = ScoreCache(cpath)
+            self.assertFalse(final.corrupt_recovered)
 
 
 if __name__ == "__main__":

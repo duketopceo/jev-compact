@@ -45,6 +45,7 @@ import http.client
 import json
 import math
 import os
+import random
 import re
 import threading
 import time
@@ -53,9 +54,11 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 try:  # package or flat-module import (tests run both ways)
+    from .slot_pool import SlotPool, SlotTimeoutError
     from .redaction import gate_span, redact
     from .spans import Span
 except ImportError:  # pragma: no cover
+    from slot_pool import SlotPool, SlotTimeoutError  # type: ignore[no-redef]
     from redaction import gate_span, redact
     from spans import Span
 
@@ -81,15 +84,26 @@ def resolve_model(name: str | None, default: str) -> str:
 
 def _env(name: str) -> str | None:
     """KEEP_RECEIPTS_<name> wins; legacy JEV_<name> still honored."""
-    return os.environ.get(f"KEEP_RECEIPTS_{name}") or os.environ.get(f"JEV_{name}")
+    for prefix in ("KEEP_RECEIPTS_", "JEV_"):
+        raw = os.environ.get(f"{prefix}{name}")
+        if raw is not None and raw.strip():
+            return raw.strip()
+    return None
+
+
+def _env_concurrency_opt() -> int | None:
+    raw = _env("CONCURRENCY")
+    if not raw:
+        return None
+    try:
+        return max(1, min(MAX_CONCURRENCY, int(raw)))
+    except ValueError:
+        return None
 
 
 def _env_concurrency() -> int:
-    try:
-        return max(1, min(MAX_CONCURRENCY,
-                          int(_env("CONCURRENCY") or "")))
-    except ValueError:
-        return DEFAULT_CONCURRENCY
+    val = _env_concurrency_opt()
+    return DEFAULT_CONCURRENCY if val is None else val
 DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_BATCH_SIZE = 50  # plan: parallel batches of 40-60 borderline spans
 MAX_BATCH_SIZE = 60
@@ -116,9 +130,11 @@ class ScorerUnavailable(Exception):
     The fallback chain catches this and moves on. `status` carries the
     HTTP status when known so 429 backoff can tell rate limits apart."""
 
-    def __init__(self, message: str = "", status: int | None = None):
+    def __init__(self, message: str = "", status: int | None = None,
+                 retry_after: float | None = None):
         super().__init__(message)
         self.status = status
+        self.retry_after = retry_after
 
 
 @dataclass
@@ -366,9 +382,20 @@ class PersistentTransport:
                     break
                 continue
             if resp.status >= 400:
+                retry_after: float | None = None
+                if resp.status == 429:
+                    raw_ra = resp.getheader("Retry-After")
+                    if raw_ra:
+                        try:
+                            val = float(raw_ra.strip())
+                            if 0.0 <= val <= 30.0:
+                                retry_after = val
+                        except ValueError:
+                            pass
                 # Body may echo request data; do not include it in errors.
                 raise ScorerUnavailable(f"decisions API HTTP {resp.status}",
-                                        status=resp.status)
+                                        status=resp.status,
+                                        retry_after=retry_after)
             try:
                 return json.loads(raw.decode("utf-8"))
             except (ValueError, UnicodeDecodeError) as exc:
@@ -399,7 +426,9 @@ class OpenRouterDecisionsScorer(Scorer):
                  include_secret_question: bool = False,
                  transport=None, api_key: str | None = None,
                  concurrency: int | None = None,
-                 max_retries_429: int = 3, sleep=time.sleep):
+                 max_retries_429: int = 3, sleep=time.sleep,
+                 slot_pool: SlotPool | None = None,
+                 slot_timeout: float = 10.0):
         self.model = resolve_model(model, model)
         self.name = self.model
         self.base_url = base_url
@@ -411,6 +440,8 @@ class OpenRouterDecisionsScorer(Scorer):
                                       concurrency or _env_concurrency()))
         self.max_retries_429 = max_retries_429
         self._sleep = sleep
+        self._slot_pool = slot_pool
+        self._slot_timeout = max(0.05, float(slot_timeout))
         self._local = threading.local()
         # Explicit api_key is for tests only; production reads env at call
         # time so a rotated key is picked up and nothing is stored long.
@@ -430,6 +461,19 @@ class OpenRouterDecisionsScorer(Scorer):
                 self.base_url, self.timeout)
         return self._local.transport
 
+    def _post_with_slot(self, request: dict, headers: dict) -> dict:
+        if self._slot_pool is None:
+            return self._thread_transport().post_json(
+                "/decisions", request, headers)
+        try:
+            with self._slot_pool.slot(timeout=self._slot_timeout):
+                return self._thread_transport().post_json(
+                    "/decisions", request, headers)
+        except SlotTimeoutError as exc:
+            raise ScorerUnavailable(str(exc), status=429) from exc
+        except OSError as exc:
+            raise ScorerUnavailable(f"slot pool unavailable: {exc}") from exc
+
     def _score_batch(self, batch, highlight_text, highlight_version, headers):
         request = build_request(
             self.model, batch, highlight_text, highlight_version,
@@ -437,12 +481,16 @@ class OpenRouterDecisionsScorer(Scorer):
         delay = 0.5
         for attempt in range(self.max_retries_429 + 1):
             try:
-                payload = self._thread_transport().post_json(
-                    "/decisions", request, headers)
+                payload = self._post_with_slot(request, headers)
                 return parse_response(payload, [s.id for s in batch])
             except ScorerUnavailable as exc:
                 if exc.status == 429 and attempt < self.max_retries_429:
-                    self._sleep(delay)
+                    wait = delay
+                    if exc.retry_after is not None:
+                        wait = min(self.timeout, max(delay, exc.retry_after))
+                    if self._sleep is time.sleep:
+                        wait += random.uniform(0.0, 0.25 * wait)
+                    self._sleep(wait)
                     delay *= 2
                     continue
                 raise
@@ -602,14 +650,19 @@ def default_scorer(base_url: str = DEFAULT_BASE_URL,
                    include_secret_question: bool = False,
                    primary: str | None = None,
                    fallback: str | None = None,
-                   concurrency: int | None = None) -> FallbackScorer:
+                   concurrency: int | None = None,
+                   api_key: str | None = None,
+                   global_concurrency: int | None = None,
+                   lock_dir: str | None = None) -> FallbackScorer:
     """Shortlist chain, configurable without code edits:
 
       KEEP_RECEIPTS_MODEL_PRIMARY / KEEP_RECEIPTS_MODEL_FALLBACK   alias (jev, liquid,
         gemini, perplexity) or full OpenRouter id
       KEEP_RECEIPTS_CONCURRENCY                          parallel batches (default 8)
+      KEEP_RECEIPTS_GLOBAL_CONCURRENCY                   cross-process cap (default 8)
       OPENROUTER_API_KEY                       key; absent -> heuristic
 
+    Precedence: KEEP_RECEIPTS_* env > JEV_* env > explicit config defaults > built-in defaults.
     Defaults: jev primary (fastest), perplexity decider free fallback.
     Quality-first users set KEEP_RECEIPTS_MODEL_PRIMARY=liquid; Gemini fans set
     gemini. Cost differences are fractions of a cent per compaction.
@@ -622,17 +675,30 @@ def default_scorer(base_url: str = DEFAULT_BASE_URL,
     heuristic-vs-model disagreement flag covers the same signal free.
     """
     primary_model = resolve_model(
-        primary or _env("MODEL_PRIMARY"), PRIMARY_MODEL)
+        _env("MODEL_PRIMARY") or primary, PRIMARY_MODEL)
     fallback_model = resolve_model(
-        fallback or _env("MODEL_FALLBACK"), FALLBACK_MODEL)
+        _env("MODEL_FALLBACK") or fallback, FALLBACK_MODEL)
+    eff_concurrency = _env_concurrency_opt() or concurrency
+    raw_global = os.environ.get("KEEP_RECEIPTS_GLOBAL_CONCURRENCY")
+    eff_global: int | None = global_concurrency
+    if raw_global:
+        try:
+            eff_global = max(1, min(MAX_CONCURRENCY, int(raw_global)))
+        except ValueError:
+            pass
+    pool = SlotPool(max_slots=eff_global or DEFAULT_CONCURRENCY, lock_dir=lock_dir)
     return FallbackScorer([
         OpenRouterDecisionsScorer(
             primary_model, base_url, timeout,
             include_secret_question=include_secret_question,
-            concurrency=concurrency),
+            api_key=api_key,
+            concurrency=eff_concurrency,
+            slot_pool=pool),
         OpenRouterDecisionsScorer(
             fallback_model, base_url, timeout,
             include_secret_question=include_secret_question,
-            concurrency=concurrency),
+            api_key=api_key,
+            concurrency=eff_concurrency,
+            slot_pool=pool),
         HeuristicScorer(),
     ])

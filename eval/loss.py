@@ -154,7 +154,7 @@ def error_separation(inst, result: dict) -> dict:
 
 
 def successive(inst, budget_ratio: float, rounds_list=(1, 2, 5),
-               narrow_share=None) -> dict:
+               narrow_share=None, scorer=None) -> dict:
     """Successive compactions the way harnesses actually hit them:
     absolute budget fixed (25% of original), new filler content arrives
     between rounds, compacted output (kept verbatim + receipt spans) is
@@ -170,15 +170,19 @@ def successive(inst, budget_ratio: float, rounds_list=(1, 2, 5),
     out = {}
     for rnd in range(1, max(rounds_list) + 1):
         result = jev_arm(raw, inst.highlight, budget_ratio,
-                         narrow_share=narrow_share, budget_tokens=budget)
+                         narrow_share=narrow_share, budget_tokens=budget,
+                         scorer=scorer)
         if rnd in rounds_list:
             if rnd == 1:
                 with tempfile.TemporaryDirectory() as td:
                     store, mapping = store_tombstoned(result, td)
-                    out[str(rnd)] = score_instance(inst, result, store, mapping)
+                    scored = score_instance(inst, result, store, mapping)
                     store.close()
             else:
-                out[str(rnd)] = score_instance(inst, result, None, {})
+                scored = score_instance(inst, result, None, {})
+            if result.get("backend"):
+                scored["backend"] = result["backend"]
+            out[str(rnd)] = scored
         # Next round raw: kept verbatim + receipt spans + new filler
         # (~50% of original tokens) appended before tail.
         next_raw = []
@@ -224,20 +228,32 @@ def successive(inst, budget_ratio: float, rounds_list=(1, 2, 5),
     return out
 
 
-def main() -> int:
-    instances = [make_instance(seed) for seed in SEEDS]
+def run_loss(*, scorer=None, scorer_mode: str = "heuristic",
+             model_label: str = "heuristic",
+             seeds: list[int] | None = None,
+             budgets: list[float] | None = None,
+             out_path: str | None = None) -> dict:
+    active_seeds = list(SEEDS if seeds is None else seeds)
+    active_budgets = list(BUDGETS if budgets is None else budgets)
+    instances = [make_instance(seed) for seed in active_seeds]
     report: dict = {
-        "synthetic": True, "seeds": SEEDS, "budgets": BUDGETS,
+        "synthetic": True,
+        "scorer_mode": scorer_mode,
+        "scorer_model": model_label,
+        "seeds": active_seeds,
+        "budgets": active_budgets,
         "needles_per_instance": len(instances[0].needles),
         "spans_per_instance": len(instances[0].spans),
         "summarization_arm": "pending live model, not faked offline",
-        "arms": {}, "successive_jev_25pct": {},
+        "arms": {},
+        "successive_jev_25pct": {},
         "narrowing": {},
+        "redaction_breakdown": {},
     }
     arm_fns = {
-        "jev": lambda inst, b: jev_arm(inst.spans, inst.highlight, b),
+        "jev": lambda inst, b: jev_arm(inst.spans, inst.highlight, b, scorer=scorer),
         "jev_narrowed": lambda inst, b: jev_arm(
-            inst.spans, inst.highlight, b, narrow_share=0.15),
+            inst.spans, inst.highlight, b, narrow_share=0.15, scorer=scorer),
         "truncation": lambda inst, b: truncation_arm(
             inst.spans, inst.highlight, b),
         "sliding_window": lambda inst, b: sliding_window_arm(
@@ -248,16 +264,22 @@ def main() -> int:
             inst.spans, inst.highlight, b,
             {n.span_id for n in inst.needles}),
     }
+    redaction_agg: Counter = Counter()
     for arm_name, fn in arm_fns.items():
         report["arms"][arm_name] = {}
-        for budget in BUDGETS:
+        for budget in active_budgets:
             agg_class: dict[str, Counter] = defaultdict(Counter)
             agg = Counter()
             per_instance = []
             err_counts = Counter()
             narrow_shares = []
+            backends: Counter = Counter()
             for inst in instances:
                 result = fn(inst, budget)
+                if result.get("backend"):
+                    backends[result["backend"]] += 1
+                if arm_name == "jev_narrowed" and str(budget) == "0.25":
+                    redaction_agg.update(result.get("redaction_findings") or {})
                 if result.get("narrowing"):
                     narrow_shares.append(
                         result["narrowing"]["scorer_share_of_all"])
@@ -298,6 +320,8 @@ def main() -> int:
                     for cls, c in sorted(agg_class.items())},
                 "per_instance": per_instance,
             }
+            if backends:
+                entry["backends"] = dict(backends)
             if err_counts:
                 entry["error_separation"] = dict(err_counts)
             if narrow_shares:
@@ -309,36 +333,82 @@ def main() -> int:
                   f"({agg['retained']}/{total})")
 
     for inst in instances:
-        succ = successive(inst, 0.25)
+        succ = successive(inst, 0.25, scorer=scorer)
         for rnd, scored in succ.items():
             slot = report["successive_jev_25pct"].setdefault(
-                rnd, {"retained": 0, "total": 0, "per_instance": []})
+                rnd, {"retained": 0, "total": 0, "per_instance": [], "backends": Counter()})
             slot["retained"] += scored["retained"]
             slot["total"] += scored["total"]
+            if scored.get("backend"):
+                slot["backends"][scored["backend"]] += 1
             slot["per_instance"].append(
                 {"seed": inst.seed, "recall": scored["recall"],
                  "losses": scored["losses"]})
     for rnd, slot in report["successive_jev_25pct"].items():
         slot["recall"] = round(slot["retained"] / slot["total"], 4)
+        if isinstance(slot.get("backends"), Counter):
+            slot["backends"] = dict(slot["backends"])
         print(f"successive jev 25% round {rnd}: recall {slot['recall']}")
 
-    # Narrowing delta headline at 25%.
-    base = report["arms"]["jev"]["0.25"]
-    narr = report["arms"]["jev_narrowed"]["0.25"]
-    report["narrowing"] = {
-        "scorer_share_of_all_mean_25pct":
-            narr.get("scorer_share_of_all_mean"),
-        "recall_delta_25pct": round(narr["recall"] - base["recall"], 4),
-        "recoverable_delta_25pct": round(
-            narr["recoverable_recall"] - base["recoverable_recall"], 4),
-    }
+    if "0.25" in report["arms"]["jev"] and "0.25" in report["arms"]["jev_narrowed"]:
+        base = report["arms"]["jev"]["0.25"]
+        narr = report["arms"]["jev_narrowed"]["0.25"]
+        report["narrowing"] = {
+            "scorer_share_of_all_mean_25pct":
+                narr.get("scorer_share_of_all_mean"),
+            "recall_delta_25pct": round(narr["recall"] - base["recall"], 4),
+            "recoverable_delta_25pct": round(
+                narr["recoverable_recall"] - base["recoverable_recall"], 4),
+        }
+    report["redaction_breakdown"] = dict(redaction_agg)
 
-    out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                            "results", "loss.json")
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    with open(out_path, "w", encoding="utf-8") as fh:
+    target = out_path or os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "results", "loss.json"
+    )
+    parent = os.path.dirname(os.path.abspath(target))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(target, "w", encoding="utf-8") as fh:
         json.dump(report, fh, indent=1)
-    print(f"wrote {out_path}")
+    print(f"wrote {target}")
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    from jev_compact.config import discover_openrouter_key
+    from shell.scorer import HeuristicScorer, default_scorer, resolve_model, PRIMARY_MODEL
+
+    ap = argparse.ArgumentParser(description="Run Keep Receipts loss evaluation.")
+    ap.add_argument("--scorer", choices=["heuristic", "live"], default="heuristic")
+    ap.add_argument("--model", default=None, help="model alias or OpenRouter id (with --scorer live)")
+    ap.add_argument("--instances", type=int, default=len(SEEDS))
+    ap.add_argument("--out", default=None)
+    args = ap.parse_args(argv)
+
+    if args.scorer == "live":
+        key, _source = discover_openrouter_key()
+        if not key:
+            print(
+                "eval/loss.py: --scorer live requires OPENROUTER_API_KEY "
+                "(env or ~/.config/keep-receipts/credentials.env)",
+                file=sys.stderr,
+            )
+            return 2
+        scorer = default_scorer(primary=args.model, api_key=key)
+        model_label = resolve_model(args.model, PRIMARY_MODEL)
+    else:
+        scorer = HeuristicScorer()
+        model_label = "heuristic"
+
+    n = max(1, min(len(SEEDS), int(args.instances)))
+    run_loss(
+        scorer=scorer,
+        scorer_mode=args.scorer,
+        model_label=model_label,
+        seeds=SEEDS[:n],
+        out_path=args.out,
+    )
     return 0
 
 

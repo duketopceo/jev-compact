@@ -1,11 +1,11 @@
-"""Export tombstone receipts for kurultai (Luke's agent brain).
+"""Export tombstone receipts for Kurultai-compatible knowledge indexes.
 
 Receipts only, never verbatim text. Kurultai indexes local files
 (notes/chats/JSON) into SQLite FTS5 + sqlite-vec and extracts typed
 edges from frontmatter, so the file-sync-first format is one markdown
-file per receipt with YAML frontmatter, dropped in a folder kurultai
-already indexes. Restore stays a second hop: a kurultai search hit
-carries the receipt id, the Keep Receipts MCP server returns verbatim.
+file per receipt with YAML frontmatter, dropped in a folder the indexer
+already reads. Restore stays a second hop: a search hit carries the
+receipt id, and the Keep Receipts MCP server returns verbatim text.
 
 Privacy: spans the redaction gate flagged (sensitivity != "internal"
 or a redaction flag) export with a placeholder summary, never their

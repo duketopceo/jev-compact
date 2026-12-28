@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-"""Verify Blood compact-core against the REAL upstream jev-compact Python.
+"""Verify Blood compact-core against the upstream Keep Receipts Python.
 
-Run this on a normal machine (omarchy-max) where executing upstream code
-is allowed. It was written in an environment where the upstream clone
-failed an execution-risk check and was read as text only, so the adapter
-below is derived from reading the source, not from running it. If the
+The adapter was derived from reading the upstream source. If the
 upstream API has moved, this script fails with an instructive message
 instead of guessing.
 
-One command (from the jev-compact-blood staging root, adjust --upstream):
+Run from the blood/ directory, adjusting --upstream:
 
-    python3 tools/verify_upstream_parity.py --upstream ~/jev-compact --fixtures fixtures --blood ./compact-core
+    python3 tools/verify_upstream_parity.py --upstream /path/to/keep-receipts --fixtures fixtures --blood ./compact-core
 
 What it does per fixture (fixtures/*.input.json, 12 expected):
   1. Runs the fixture through upstream jev_compact.compact.compact()

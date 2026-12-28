@@ -1,1 +1,67 @@
-{"description":"jev-compact classic hooks: capture before compaction, record the summary after, reinject the tombstone index pointer on the post-compact SessionStart. Every hook is fail-open and exits 0; PreCompact never blocks and prints nothing (its stdout would become summary instructions).","hooks":{"PostCompact":[{"hooks":[{"args":["${CLAUDE_PLUGIN_ROOT}/hooks/postcompact.py"],"command":"python3","timeout":30,"type":"command"}],"matcher":"manual|auto"}],"PreCompact":[{"hooks":[{"args":["${CLAUDE_PLUGIN_ROOT}/hooks/precompact.py"],"command":"python3","timeout":30,"type":"command"}],"matcher":"manual|auto"}],"SessionStart":[{"hooks":[{"args":["${CLAUDE_PLUGIN_ROOT}/hooks/sessionstart.py"],"command":"python3","timeout":30,"type":"command"}],"matcher":"compact"}]}}
+{
+  "description": "keep-receipts classic hooks: capture and index receipts before compaction, warm score cache asynchronously between turns, record the summary after, and reinject the tombstone index pointer on post-compact SessionStart. Every hook is fail-open and exits 0.",
+  "hooks": {
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/postcompact.py"
+            ],
+            "command": "python3",
+            "timeout": 30,
+            "type": "command"
+          }
+        ],
+        "matcher": "manual|auto"
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/precompact.py"
+            ],
+            "command": "python3",
+            "statusMessage": "Keep Receipts: indexing receipts…",
+            "timeout": 30,
+            "type": "command"
+          }
+        ],
+        "matcher": "manual|auto"
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/sessionstart.py"
+            ],
+            "command": "python3",
+            "statusMessage": "Keep Receipts: loading receipt index…",
+            "timeout": 30,
+            "type": "command"
+          }
+        ],
+        "matcher": "compact"
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/warm.py"
+            ],
+            "async": true,
+            "command": "python3",
+            "timeout": 15,
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  }
+}

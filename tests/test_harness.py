@@ -434,7 +434,7 @@ def test_doctor_reports_checks_without_printing_key(tmp_path):
     })
     assert proc.returncode == 0, proc.stderr
     assert secret not in proc.stdout + proc.stderr
-    checks = {c["name"]: c for c in json.loads(proc.stdout)}
+    checks = {c["name"]: c for c in json.loads(proc.stdout)["checks"]}
     assert checks["runtime"]["ok"] is True
     assert checks["mcp"]["ok"] is True
     assert checks["store"]["ok"] is True
@@ -693,7 +693,7 @@ def test_doctor_fails_on_corrupt_store(tmp_path):
         "KEEP_RECEIPTS_STATE_DIR": str(state),
     })
     assert proc.returncode == 1
-    checks = {c["name"]: c for c in json.loads(proc.stdout)}
+    checks = {c["name"]: c for c in json.loads(proc.stdout)["checks"]}
     assert checks["store"]["ok"] is False
 
 
