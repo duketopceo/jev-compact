@@ -1,0 +1,168 @@
+{
+ "kept_ids": [
+  "s0",
+  "s1",
+  "s3",
+  "s6",
+  "s9",
+  "s10",
+  "s11"
+ ],
+ "dropped_ids": [
+  "s2",
+  "s4",
+  "s5",
+  "s7",
+  "s8"
+ ],
+ "tombstones": [
+  {
+   "range": "s2",
+   "receipt": "[[s2 tombstoned · 1 span(s) · tool · begins: Another parser sentence with source path src/deep.py. Another parser sentence wi]]"
+  },
+  {
+   "range": "s4-s5",
+   "receipt": "[[s4-s5 tombstoned · 2 span(s) · tool · begins: deep line 0: parser config check src/deep0.py]]"
+  },
+  {
+   "range": "s7-s8",
+   "receipt": "[[s7-s8 tombstoned · 2 span(s) · tool · begins: 0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz01234567]]"
+  }
+ ],
+ "decisions": [
+  {
+   "id": "s0",
+   "decision": "keep"
+  },
+  {
+   "id": "s1",
+   "decision": "keep"
+  },
+  {
+   "id": "s2",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s3",
+   "decision": "keep"
+  },
+  {
+   "id": "s4",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s5",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s6",
+   "decision": "keep"
+  },
+  {
+   "id": "s7",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s8",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s9",
+   "decision": "keep"
+  },
+  {
+   "id": "s10",
+   "decision": "keep"
+  },
+  {
+   "id": "s11",
+   "decision": "keep"
+  }
+ ],
+ "tokens_before": 3665,
+ "tokens_after": 1343,
+ "stats": {
+  "spans": 12,
+  "kept": 7,
+  "tombstone_runs": 3,
+  "ratio": 0.366
+ },
+ "text": "CURRENT WORK: parser deep detail src/deep.py\n========================================\n[s0 · tool]\nSentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. \n\n[s1 · tool]\nSentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. Sentence about parser deep detail and café 日本語. \n\n\n[[s2 tombstoned · 1 span(s) · tool · begins: Another parser sentence with source path src/deep.py. Another parser sentence wi]]\n\n[s3 · tool]\nAnother parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. Another parser sentence with source path src/deep.py. \n\n\n\n[[s4-s5 tombstoned · 2 span(s) · tool · begins: deep line 0: parser config check src/deep0.py]]\n\n[s6 · tool]\ndeep line 85: parser config check src/deep85.py\ndeep line 86: parser config check src/deep86.py\ndeep line 87: parser config check src/deep87.py\ndeep line 88: parser config check src/deep88.py\ndeep line 89: parser config check src/deep89.py\ndeep line 90: parser config check src/deep90.py\ndeep line 91: parser config check src/deep91.py\ndeep line 92: parser config check src/deep92.py\ndeep line 93: parser config check src/deep93.py\ndeep line 94: parser config check src/deep94.py\ndeep line 95: parser config check src/deep95.py\ndeep line 96: parser config check src/deep96.py\ndeep line 97: parser config check src/deep97.py\ndeep line 98: parser config check src/deep98.py\ndeep line 99: parser config check src/deep99.py\ndeep line 100: parser config check src/deep100.py\ndeep line 101: parser config check src/deep101.py\ndeep line 102: parser config check src/deep102.py\ndeep line 103: parser config check src/deep103.py\ndeep line 104: parser config check src/deep104.py\ndeep line 105: parser config check src/deep105.py\ndeep line 106: parser config check src/deep106.py\ndeep line 107: parser config check src/deep107.py\ndeep line 108: parser config check src/deep108.py\ndeep line 109: parser config check src/deep109.py\n\n\n\n[[s7-s8 tombstoned · 2 span(s) · tool · begins: 0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz01234567]]\n\n[s9 · assistant_text]\nDeep parser summary.\n\n[s10 · assistant_text]\nDeep tail one.\n\n[s11 · user_turn]\nDeep tail two.",
+ "prefilter": {
+  "keep": 3,
+  "drop": 0,
+  "borderline": 9,
+  "total": 12,
+  "borderline_share": 0.75
+ },
+ "narrowing": {
+  "borderline_in": 9,
+  "to_scorer": 1,
+  "decided_locally": 8,
+  "exempt_load_markers": 0,
+  "scorer_share_of_all": 0.0833,
+  "scorer_share_of_borderline": 0.1111
+ },
+ "pins": {
+  "pin_share": 0.6,
+  "pin_cap_tokens": 889,
+  "tail_tokens": 11,
+  "pin_tokens_before": 0,
+  "pin_tokens_after": 0,
+  "pin_count": 0,
+  "demoted_count": 0,
+  "demoted_tokens": 0,
+  "demoted_ids": [],
+  "by_source": {}
+ },
+ "scores": {
+  "s0": [
+   0.95,
+   0.05
+  ],
+  "s1": [
+   0.9378,
+   0.05
+  ],
+  "s2": [
+   0.1638,
+   0.15
+  ],
+  "s3": [
+   0.163,
+   0.15
+  ],
+  "s4": [
+   0.4009,
+   0.15
+  ],
+  "s5": [
+   0.4008,
+   0.15
+  ],
+  "s6": [
+   1.0,
+   0.25
+  ],
+  "s7": [
+   0.05,
+   0.05
+  ],
+  "s8": [
+   0.05,
+   0.05
+  ],
+  "s9": [
+   1.0,
+   0.5
+  ],
+  "s10": [
+   1.0,
+   0.5
+  ],
+  "s11": [
+   1.0,
+   0.5
+  ]
+ }
+}

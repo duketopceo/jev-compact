@@ -63,6 +63,7 @@ jobs:
         shell: bash
         run: |
           cd blood/compact_core
+          blood pkg fetch
           blood test
           blood build --release -o ../compact-core
       - name: Smoke test core (fixture + malformed)

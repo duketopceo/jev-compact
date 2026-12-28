@@ -1,10 +1,10 @@
 # Keep Receipts packaging and release contract
 
-No release exists yet. The active workflow is
+Release `v0.1.0` is published. The active workflow is
 `.github/workflows/release.yml`. There are no staged workflow copies under
 `packaging/`.
 
-## Install once a release is published
+## Install
 
 ```sh
 mise use -g github:duketopceo/keep-receipts
@@ -41,6 +41,10 @@ keep-receipts-<version>-windows-x86_64.zip
 SHA256SUMS
 ```
 
+Release `v0.1.0` also attaches `duketopceo-keep-receipts-0.1.0.tgz`, an
+npm-compatible package tarball for use while the npm registry package is
+unpublished. It is not a Python or mise archive.
+
 Archive root: `keep-receipts` wrapper (`keep-receipts.cmd` on Windows),
 optional `keep-receipts-core` Blood binary, and `python/` containing
 `jev_compact/`, `shell/`, and `mcp_restore/`, plus README and LICENSE.
@@ -55,7 +59,7 @@ core binary; the wrapper handles the missing binary by falling back to
 The release job creates a draft GitHub release and `SHA256SUMS`; publishing
 stays a human step. GitHub artifact attestation is not enabled yet.
 
-## Before the first release
+## Release checklist
 
 - Confirm the release dry run is green across all five matrix legs.
 - Smoke-test each archive on a clean machine, including a fallback-only

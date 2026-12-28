@@ -1,0 +1,34 @@
+{
+ "mode": "offline",
+ "budget_tokens": 40,
+ "tail_keep": 0,
+ "pin_share": 0.5,
+ "highlight_text": "CURRENT WORK: parser duplicate cleanup",
+ "spans": [
+  {
+   "id": "raw0",
+   "kind": "tool",
+   "text": "duplicate parser tool output"
+  },
+  {
+   "id": "raw1",
+   "kind": "tool",
+   "text": "duplicate parser tool output"
+  },
+  {
+   "id": "raw2",
+   "kind": "other",
+   "text": "   "
+  },
+  {
+   "id": "raw3",
+   "kind": "user_turn",
+   "text": "Must keep parser constraint pinned here."
+  },
+  {
+   "id": "raw4",
+   "kind": "assistant_text",
+   "text": "normal parser cleanup note for budget check"
+  }
+ ]
+}

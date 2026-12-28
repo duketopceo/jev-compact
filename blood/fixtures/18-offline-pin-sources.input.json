@@ -1,0 +1,55 @@
+{
+ "mode": "offline",
+ "budget_tokens": 100,
+ "tail_keep": 2,
+ "pin_share": 0.2,
+ "narrow_share": 1.0,
+ "highlight_text": "CURRENT WORK: parser config repair",
+ "spans": [
+  {
+   "id": "raw0",
+   "kind": "user_turn",
+   "text": "Never use staging for parser config."
+  },
+  {
+   "id": "raw1",
+   "kind": "tool",
+   "text": "ERROR: parser config failed"
+  },
+  {
+   "id": "raw2",
+   "kind": "assistant_text",
+   "text": "pinned path config/parser.toml parser repair"
+  },
+  {
+   "id": "raw3",
+   "kind": "assistant_text",
+   "text": "pinned path src/other.toml parser notes"
+  },
+  {
+   "id": "raw4",
+   "kind": "assistant_text",
+   "text": "ordinary parser note about deployment config"
+  },
+  {
+   "id": "raw5",
+   "kind": "tool",
+   "text": "assert_equal failure in parser config test"
+  },
+  {
+   "id": "raw6",
+   "kind": "assistant_text",
+   "text": "Parser test result summary."
+  },
+  {
+   "id": "raw7",
+   "kind": "assistant_text",
+   "text": "Tail parser one."
+  },
+  {
+   "id": "raw8",
+   "kind": "user_turn",
+   "text": "Tail parser two."
+  }
+ ]
+}

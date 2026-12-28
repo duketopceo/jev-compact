@@ -1,0 +1,190 @@
+{
+ "kept_ids": [
+  "s0",
+  "s2",
+  "s4",
+  "s7",
+  "s10",
+  "s11",
+  "s12",
+  "s13"
+ ],
+ "dropped_ids": [
+  "s1",
+  "s3",
+  "s5",
+  "s6",
+  "s8",
+  "s9"
+ ],
+ "tombstones": [
+  {
+   "range": "s1",
+   "receipt": "[[s1 tombstoned · 1 span(s) · tool · begins: Parser paragraph alpha. Keep this sentence about source paths. Parser paragraph ]]"
+  },
+  {
+   "range": "s3",
+   "receipt": "[[s3 tombstoned · 1 span(s) · tool · begins: line 0: parser detail src/mod0.py]]"
+  },
+  {
+   "range": "s5-s6",
+   "receipt": "[[s5-s6 tombstoned · 2 span(s) · assistant_text · begins: Sentence 0 talks about parser fix number 0. Sentence 1 talks about parser fix nu]]"
+  },
+  {
+   "range": "s8-s9",
+   "receipt": "[[s8-s9 tombstoned · 2 span(s) · other · begins: abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefgh]]"
+  }
+ ],
+ "decisions": [
+  {
+   "id": "s0",
+   "decision": "keep"
+  },
+  {
+   "id": "s1",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s2",
+   "decision": "keep"
+  },
+  {
+   "id": "s3",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s4",
+   "decision": "keep"
+  },
+  {
+   "id": "s5",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s6",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s7",
+   "decision": "keep"
+  },
+  {
+   "id": "s8",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s9",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s10",
+   "decision": "keep"
+  },
+  {
+   "id": "s11",
+   "decision": "keep"
+  },
+  {
+   "id": "s12",
+   "decision": "keep"
+  },
+  {
+   "id": "s13",
+   "decision": "keep"
+  }
+ ],
+ "tokens_before": 3567,
+ "tokens_after": 858,
+ "stats": {
+  "spans": 14,
+  "kept": 8,
+  "tombstone_runs": 4,
+  "ratio": 0.241
+ },
+ "text": "CURRENT WORK: parser fix in src/mod7.py café\n========================================\n[s0 · user_turn]\nPlease review the parser output carefully. Café 日本語\n\n[[s1 tombstoned · 1 span(s) · tool · begins: Parser paragraph alpha. Keep this sentence about source paths. Parser paragraph ]]\n\n[s2 · tool]\ns sentence about source paths. Parser paragraph alpha. Keep this sentence about source paths. Parser paragraph alpha. Keep this sentence about source paths. Parser paragraph alpha. Keep this sentence about source paths. Parser paragraph alpha. Keep this sentence about source paths. Parser paragraph alpha. Keep this sentence about source paths. Café 日本語 parser detail. Café 日本語 parser detail. Café 日本語 parser detail. Café 日本語 parser detail. Café 日本語 parser detail. \n\n[[s3 tombstoned · 1 span(s) · tool · begins: line 0: parser detail src/mod0.py]]\n\n[s4 · tool]\ndetail src/mod57.py\nline 58: parser detail src/mod58.py\nline 59: parser detail src/mod59.py\nline 60: parser detail src/mod60.py\nline 61: parser detail src/mod61.py\nline 62: parser detail src/mod62.py\nline 63: parser detail src/mod63.py\nline 64: parser detail src/mod64.py\nline 65: parser detail src/mod65.py\nline 66: parser detail src/mod66.py\nline 67: parser detail src/mod67.py\nline 68: parser detail src/mod68.py\nline 69: parser detail src/mod69.py\nline 70: parser detail src/mod70.py\nline 71: parser detail src/mod71.py\nline 72: parser detail src/mod72.py\nline 73: parser detail src/mod73.py\nline 74: parser detail src/mod74.py\nline 75: parser detail src/mod75.py\nline 76: parser detail src/mod76.py\nline 77: parser detail src/mod77.py\nline 78: parser detail src/mod78.py\nline 79: parser detail src/mod79.py\nline 80: parser detail src/mod80.py\nline 81: parser detail src/mod81.py\nline 82: parser detail src/mod82.py\nline 83: parser detail src/mod83.py\nline 84: parser detail src/mod84.py\nline 85: parser detail src/mod85.py\nline 86: parser detail src/mod86.py\nline 87: parser detail src/mod87.py\nline 88: parser detail src/mod88.py\nline 89: parser detail src/mod89.py\n\n[[s5-s6 tombstoned · 2 span(s) · assistant_text · begins: Sentence 0 talks about parser fix number 0. Sentence 1 talks about parser fix nu]]\n\n[s7 · assistant_text]\nt parser fix number 89. Sentence 90 talks about parser fix number 90. Sentence 91 talks about parser fix number 91. Sentence 92 talks about parser fix number 92. Sentence 93 talks about parser fix number 93. Sentence 94 talks about parser fix number 94. Sentence 95 talks about parser fix number 95. Sentence 96 talks about parser fix number 96. Sentence 97 talks about parser fix number 97. Sentence 98 talks about parser fix number 98. Sentence 99 talks about parser fix number 99. Sentence 100 talks about parser fix number 100. Sentence 101 talks about parser fix number 101. Sentence 102 talks about parser fix number 102. Sentence 103 talks about parser fix number 103. Sentence 104 talks about parser fix number 104. Sentence 105 talks about parser fix number 105. Sentence 106 talks about parser fix number 106. Sentence 107 talks about parser fix number 107. Sentence 108 talks about parser fix number 108. Sentence 109 talks about parser fix number 109. Sentence 110 talks about parser fix number 110. Sentence 111 talks about parser fix number 111. Sentence 112 talks about parser fix number 112. Sentence 113 talks about parser fix number 113. Sentence 114 talks about parser fix number 114. Sentence 115 talks about parser fix number 115. Sentence 116 talks about parser fix number 116. Sentence 117 talks about parser fix number 117. Sentence 118 talks about parser fix number 118. Sentence 119 talks about parser fix number 119.\n\n[[s8-s9 tombstoned · 2 span(s) · other · begins: abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefgh]]\n\n[s10 · assistant_text]\nRecent tail one café parser\n\n[s11 · tool]\nRecent tail two parser\n\n[s12 · assistant_text]\nRecent tail three\n\n[s13 · user_turn]\nRecent tail four",
+ "prefilter": {
+  "keep": 4,
+  "drop": 0,
+  "borderline": 10,
+  "total": 14,
+  "borderline_share": 0.7143
+ },
+ "narrowing": {
+  "borderline_in": 10,
+  "to_scorer": 2,
+  "decided_locally": 8,
+  "exempt_load_markers": 0,
+  "scorer_share_of_all": 0.1429,
+  "scorer_share_of_borderline": 0.2
+ },
+ "pins": {
+  "pin_share": 0.6,
+  "pin_cap_tokens": 521,
+  "tail_tokens": 19,
+  "pin_tokens_before": 0,
+  "pin_tokens_after": 0,
+  "pin_count": 0,
+  "demoted_count": 0,
+  "demoted_tokens": 0,
+  "demoted_ids": [],
+  "by_source": {}
+ },
+ "scores": {
+  "s0": [
+   0.4875,
+   0.3
+  ],
+  "s1": [
+   0.1933,
+   0.05
+  ],
+  "s2": [
+   0.95,
+   0.05
+  ],
+  "s3": [
+   0.5852,
+   0.15
+  ],
+  "s4": [
+   0.1971,
+   0.15
+  ],
+  "s5": [
+   0.8383,
+   0.15
+  ],
+  "s6": [
+   0.8364,
+   0.15
+  ],
+  "s7": [
+   1.0,
+   0.1
+  ],
+  "s8": [
+   0.05,
+   0.05
+  ],
+  "s9": [
+   0.05,
+   0.05
+  ],
+  "s10": [
+   1.0,
+   0.5
+  ],
+  "s11": [
+   1.0,
+   0.5
+  ],
+  "s12": [
+   1.0,
+   0.5
+  ],
+  "s13": [
+   1.0,
+   0.5
+  ]
+ }
+}

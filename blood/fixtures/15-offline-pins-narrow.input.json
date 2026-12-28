@@ -1,0 +1,65 @@
+{
+ "mode": "offline",
+ "budget_tokens": 120,
+ "tail_keep": 2,
+ "pin_share": 0.2,
+ "narrow_share": 0.15,
+ "highlight_text": "CURRENT WORK: deployment config parser repair",
+ "spans": [
+  {
+   "id": "raw0",
+   "kind": "user_turn",
+   "text": "Always pin config/app.toml version v1.2.3 before deploy."
+  },
+  {
+   "id": "raw1",
+   "kind": "assistant_text",
+   "text": "Deployment note discusses parser repair in config/app.toml."
+  },
+  {
+   "id": "raw2",
+   "kind": "tool",
+   "text": "assert_equal failed in parser config test"
+  },
+  {
+   "id": "raw3",
+   "kind": "assistant_text",
+   "text": "Pinned config parser decision recorded here."
+  },
+  {
+   "id": "raw4",
+   "kind": "tool",
+   "text": "ordinary deployment log output without markers"
+  },
+  {
+   "id": "raw5",
+   "kind": "assistant_text",
+   "text": "Parser repair notes for deployment configuration."
+  },
+  {
+   "id": "raw6",
+   "kind": "tool",
+   "text": "ERROR: deployment exited with exit code 2"
+  },
+  {
+   "id": "raw7",
+   "kind": "user_turn",
+   "text": "Never drop the deployment constraint for parser config."
+  },
+  {
+   "id": "raw8",
+   "kind": "assistant_text",
+   "text": "Old resolved note."
+  },
+  {
+   "id": "raw9",
+   "kind": "assistant_text",
+   "text": "Recent tail deployment note."
+  },
+  {
+   "id": "raw10",
+   "kind": "user_turn",
+   "text": "Recent tail request."
+  }
+ ]
+}

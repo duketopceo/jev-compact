@@ -1,0 +1,43 @@
+{
+ "kept_ids": [],
+ "dropped_ids": [],
+ "tombstones": [],
+ "decisions": [],
+ "tokens_before": 0,
+ "tokens_after": 1,
+ "stats": {
+  "spans": 0,
+  "kept": 0,
+  "tombstone_runs": 0,
+  "ratio": 1.0
+ },
+ "text": "h\n========================================\n",
+ "prefilter": {
+  "keep": 0,
+  "drop": 0,
+  "borderline": 0,
+  "total": 0,
+  "borderline_share": 0.0
+ },
+ "narrowing": {
+  "borderline_in": 0,
+  "to_scorer": 0,
+  "decided_locally": 0,
+  "exempt_load_markers": 0,
+  "scorer_share_of_all": 0.0,
+  "scorer_share_of_borderline": 0.0
+ },
+ "pins": {
+  "pin_share": 0.6,
+  "pin_cap_tokens": 6,
+  "tail_tokens": 0,
+  "pin_tokens_before": 0,
+  "pin_tokens_after": 0,
+  "pin_count": 0,
+  "demoted_count": 0,
+  "demoted_tokens": 0,
+  "demoted_ids": [],
+  "by_source": {}
+ },
+ "scores": {}
+}

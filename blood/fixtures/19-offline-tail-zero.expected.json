@@ -1,0 +1,104 @@
+{
+ "kept_ids": [
+  "s1",
+  "s2",
+  "s3",
+  "s4"
+ ],
+ "dropped_ids": [
+  "s0"
+ ],
+ "tombstones": [
+  {
+   "range": "s0",
+   "receipt": "[[s0 tombstoned · 1 span(s) · tool · begins: duplicate parser tool output]]"
+  }
+ ],
+ "decisions": [
+  {
+   "id": "s0",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s1",
+   "decision": "keep"
+  },
+  {
+   "id": "s2",
+   "decision": "keep"
+  },
+  {
+   "id": "s3",
+   "decision": "keep"
+  },
+  {
+   "id": "s4",
+   "decision": "keep"
+  }
+ ],
+ "tokens_before": 35,
+ "tokens_after": 48,
+ "stats": {
+  "spans": 5,
+  "kept": 4,
+  "tombstone_runs": 1,
+  "ratio": 1.371
+ },
+ "text": "CURRENT WORK: parser duplicate cleanup\n========================================\n[[s0 tombstoned · 1 span(s) · tool · begins: duplicate parser tool output]]\n\n[s1 · tool]\nduplicate parser tool output\n\n[s3 · user_turn]\nMust keep parser constraint pinned here.\n\n[s4 · assistant_text]\nnormal parser cleanup note for budget check",
+ "prefilter": {
+  "keep": 1,
+  "drop": 2,
+  "borderline": 2,
+  "total": 5,
+  "borderline_share": 0.4
+ },
+ "narrowing": {
+  "borderline_in": 2,
+  "to_scorer": 1,
+  "decided_locally": 1,
+  "exempt_load_markers": 0,
+  "scorer_share_of_all": 0.2,
+  "scorer_share_of_borderline": 0.5
+ },
+ "pins": {
+  "pin_share": 0.5,
+  "pin_cap_tokens": 20,
+  "tail_tokens": 0,
+  "pin_tokens_before": 10,
+  "pin_tokens_after": 10,
+  "pin_count": 1,
+  "demoted_count": 0,
+  "demoted_tokens": 0,
+  "demoted_ids": [],
+  "by_source": {
+   "prefilter_constraint": {
+    "pins": 1,
+    "pin_tokens": 10,
+    "demoted": 0,
+    "demoted_tokens": 0
+   }
+  }
+ },
+ "scores": {
+  "s0": [
+   0.0,
+   0.0
+  ],
+  "s1": [
+   0.4958,
+   0.1
+  ],
+  "s2": [
+   0.0,
+   0.0
+  ],
+  "s3": [
+   0.9,
+   0.95
+  ],
+  "s4": [
+   0.8014,
+   0.05
+  ]
+ }
+}

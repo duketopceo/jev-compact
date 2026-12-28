@@ -36,7 +36,18 @@ A second apply reports `none` and writes nothing. Unselected harness files are
 untouched.
 
 Pi and OpenCode default to public GitHub package sources and need no npm
-release. Override the source with `--package`:
+release. If a consumer needs the npm-compatible package before npm publishing
+is available, download the release tarball instead:
+
+```bash
+curl -fsSLO https://github.com/duketopceo/keep-receipts/releases/download/v0.1.0/duketopceo-keep-receipts-0.1.0.tgz
+printf '%s  %s\n' \
+  8924c892d830af041dedca4be199c0d66820cb64889224e26b571d37bd038b61 \
+  duketopceo-keep-receipts-0.1.0.tgz | shasum -a 256 -c -
+```
+
+The package is not published to the npm registry. Override the source with
+`--package`:
 
 ```bash
 keep-receipts setup --harness pi --apply --package /path/to/keep-receipts

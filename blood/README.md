@@ -3,21 +3,32 @@
 Optional native retention core for Keep Receipts, written in
 [Blood](https://github.com/anomalyco/blood) 0.0.23. Blood is pre-alpha with
 no backward compatibility before 1.0. The Python shell remains the
-reference implementation and owns scoring, network, keys, redaction,
-SQLite, and MCP. This binary never sees an API key.
+reference implementation and owns the CLI pipeline, decision-model scoring,
+network, keys, redaction, SQLite, and MCP. This binary never sees an API key.
 
 Prebuilt Blood toolchains exist for Linux x86_64, Linux arm64, and macOS
 arm64. Other platforms use the Python fallback shell.
 
 ## What it does
 
-`compact-core` accepts pre-scored spans as JSON (file argument or stdin)
-and returns keep/tombstone decisions as JSON. Tail-keep (last 4 spans
-never scored out), load-bearing pin at 0.8, composite ranking
-0.65 relevance + 0.35 load-bearing with stable tie-breaking, budget
-knapsack, tombstone run receipts, token accounting, and rendered text.
+`compact-core` accepts JSON on stdin or as a file argument. Two modes are
+implemented:
 
-Input shape:
+- **Default pre-scored mode** consumes scored spans and returns keep/tombstone
+  decisions. It applies tail-keep (default 4), load-bearing pins at 0.8,
+  composite ranking (0.65 relevance + 0.35 load-bearing, stable ties), budget
+  selection, tombstone receipts, token accounting, and rendered text.
+- **`mode: "offline"` raw-span mode** accepts unscored spans plus
+  `highlight_text`. It applies giant-span splitting, local prefiltering, BM25
+  narrowing with marker exemption, deterministic heuristic scoring, pin-budget
+  demotion, and compaction. The output adds `prefilter`, `narrowing`, `pins`,
+  and `scores` stage objects.
+
+The Python CLI still runs these deterministic stages in Python and calls only
+the pre-scored Blood mode. Offline mode is parity-tested against the Python
+shell but is not yet wired into the CLI pipeline.
+
+Pre-scored input shape:
 
 ```json
 {
@@ -31,15 +42,18 @@ Input shape:
 }
 ```
 
-Output: `kept_ids`, `dropped_ids`, `tombstones` (range and receipt), per-span
-`decisions`, `tokens_before`/`tokens_after`, `stats`, and rendered `text`.
-Malformed input exits 1 with an error object on stderr and nothing on stdout.
+Pre-scored output: `kept_ids`, `dropped_ids`, `tombstones` (range and receipt),
+per-span `decisions`, `tokens_before`/`tokens_after`, `stats`, and rendered
+`text`. Offline mode also returns the four stage objects above. Malformed input
+exits 1 with an error object on stderr and nothing on stdout.
 
 ## Boundary
 
-Segmentation, highlight extraction, heuristic and decision-model scoring,
-span store, MCP restore, and harness adapters stay in Python. Python owns
-API keys, TLS/HTTPS, redaction, and SQLite.
+Offline mode ports the pure deterministic CPU stages from Python: giant-span
+splitting for supplied raw spans, prefilter, BM25 narrowing, heuristic scoring,
+and pin-budget enforcement. Transcript segmentation, highlight extraction,
+decision-model scoring, redaction, API keys, TLS/HTTPS, SQLite, span store, MCP
+restore, and harness adapters stay in Python. The binary never sees an API key.
 
 Fallback contract: any Blood problem (absent, non-executable, wrong
 architecture, crash, timeout, or malformed JSON) falls back automatically
@@ -47,11 +61,19 @@ to `shell/core.py`. Pass `--require-core` to fail instead.
 
 ## Parity
 
-Verified: Blood `compact-core` matches upstream `compact()` on 12 golden
-fixtures (11 semantic, 1 malformed). See [PARITY-STATUS.md](PARITY-STATUS.md)
-for the exact claim boundary, known untested cases, and verification
-command. The CI and release workflows also run `tools/parity.py` against
-`tools/reference.py`.
+Verified:
+
+- Historical upstream parity: Blood matches upstream `compact()` on 12 golden
+  fixtures (11 semantic, 1 malformed), all pre-scored.
+- Current Python-shell parity: `python3 tools/parity.py` passes `19/19`.
+  This covers the 12 pre-scored fixtures against `tools/reference.py` and 7
+  new offline fixtures (13-19) against the Python shell stages. The offline
+  comparison checks the full expected JSON, including stage stats, scores,
+  pin sources, and rendered text.
+
+See [PARITY-STATUS.md](PARITY-STATUS.md) for the exact claim boundary, known
+untested cases, and verification commands. CI and release run `blood test`,
+the release build, and fixture smoke checks.
 
 ## Build and verify
 
@@ -62,9 +84,10 @@ sh install.sh --version 0.0.23
 export PATH="$HOME/.blood/bin:$PATH"
 
 cd blood/compact_core
+blood pkg fetch
 blood test
 blood build --release -o ../compact-core
 cd ..
-python3 tools/parity.py   # expect parity: 12/12
+python3 tools/parity.py   # expect parity: 19/19
 ./compact-core fixtures/02-small-all-keep.input.json
 ```

@@ -2,4 +2,7 @@ Package {
     name: "compact_core"
     version: "0.1.0"
     entry: "compact_core.main"
+    deps: [
+        Dep { name: "regex", source: .Blood },
+    ]
 }

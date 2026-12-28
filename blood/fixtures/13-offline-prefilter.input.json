@@ -1,0 +1,63 @@
+{
+ "mode": "offline",
+ "budget_tokens": 260,
+ "tail_keep": 4,
+ "highlight_text": "CURRENT WORK: fix parser error in src/parse.py",
+ "spans": [
+  {
+   "id": "raw0",
+   "kind": "tool",
+   "text": "boot ok\nheartbeat ok\nheartbeat ok\nheartbeat ok\nheartbeat ok\nloaded module auth\nready"
+  },
+  {
+   "id": "raw1",
+   "kind": "assistant_text",
+   "text": "I will inspect the parser in src/parse.py now."
+  },
+  {
+   "id": "raw2",
+   "kind": "assistant_text",
+   "text": "I will inspect the parser in src/parse.py now."
+  },
+  {
+   "id": "raw3",
+   "kind": "user_turn",
+   "text": "Never use the staging database for tests; remember that constraint."
+  },
+  {
+   "id": "raw4",
+   "kind": "tool",
+   "text": "ERROR: parser crashed while reading input"
+  },
+  {
+   "id": "raw5",
+   "kind": "assistant_text",
+   "text": "That error was resolved after a clean retry."
+  },
+  {
+   "id": "raw6",
+   "kind": "tool",
+   "text": "ERROR: old issue in legacy input"
+  },
+  {
+   "id": "raw7",
+   "kind": "other",
+   "text": "   \n  "
+  },
+  {
+   "id": "raw8",
+   "kind": "assistant_text",
+   "text": "Continuing with parser cleanup and validation."
+  },
+  {
+   "id": "raw9",
+   "kind": "user_turn",
+   "text": "Please keep going and report the result."
+  },
+  {
+   "id": "raw10",
+   "kind": "assistant_text",
+   "text": "Final parser check passed."
+  }
+ ]
+}
