@@ -13,8 +13,8 @@
    throwaway version. Builds and packages, creates no release.
 
 Install once a release is published:
-`mise use -g github:duketopceo/jev-compact` (repo rename to
-keep-receipts is a separate settings step; mise follows redirects).
+`mise use -g github:duketopceo/keep-receipts` (GitHub redirects legacy
+`duketopceo/jev-compact` references automatically).
 
 Known gaps: windows/arm64 leg omitted until Blood support is verified;
 macos-13 (Intel) runner is being retired upstream, drop that leg when it
