@@ -13,9 +13,7 @@ Summarization arm: pending live model, not faked offline.
 from __future__ import annotations
 
 import copy
-import json
 import os
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -23,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from shell.bm25 import BM25, narrow, tokenize  # noqa: E402
 from shell.cache import ScoreCache, prescore  # noqa: E402
 from shell.pins import enforce_pin_budget  # noqa: E402
+from shell.pipeline import _run_core  # noqa: E402
 from shell.prefilter import prefilter  # noqa: E402
 from shell.redaction import gate_span, redact  # noqa: E402
 from shell.scorer import HeuristicScorer  # noqa: E402
@@ -44,29 +43,60 @@ def run_core(spans: list[Span], budget: int, highlight: str,
     payload = {"budget_tokens": budget, "tail_keep": tail_keep,
                "highlight_text": highlight,
                "spans": [s.to_core_dict() for s in spans]}
-    proc = subprocess.run([CORE], input=json.dumps(payload),
-                          capture_output=True, text=True, timeout=120)
-    if proc.returncode != 0:
-        raise RuntimeError(f"compact-core {proc.returncode}: {proc.stderr[:300]}")
-    return json.loads(proc.stdout)
+    out, _engine, _fb = _run_core(payload, CORE)
+    return out
+
+
+def _summarize_redaction(spans: list[Span]) -> dict[str, int]:
+    counts = {
+        "spans_flagged": 0,
+        "known_secret": 0,
+        "secret_assignment": 0,
+        "high_entropy": 0,
+        "other": 0,
+    }
+    for sp in spans:
+        res = redact(sp.text)
+        if res.sensitivity != "none":
+            counts["spans_flagged"] += 1
+        for finding in res.findings:
+            kind = str(finding.get("kind", "")).lower()
+            if "entropy" in kind:
+                counts["high_entropy"] += 1
+            elif "assign" in kind:
+                counts["secret_assignment"] += 1
+            elif kind:
+                counts["known_secret"] += 1
+            else:
+                counts["other"] += 1
+    return counts
 
 
 def jev_arm(raw: list[dict], highlight: str, budget_ratio: float,
             narrow_share: float | None = None,
             cache: ScoreCache | None = None,
-            budget_tokens: int | None = None) -> dict:
+            budget_tokens: int | None = None,
+            scorer=None) -> dict:
+    active_scorer = scorer or HeuristicScorer()
     spans = split_giant_spans(to_spans(copy.deepcopy(raw)))
     tokens_before = sum(s.token_est for s in spans)
     pre = prefilter(spans)
-    for s in pre.borderline:
-        gate_span(s)
     narrow_stats = None
     to_score = pre.borderline
     if narrow_share is not None:
         narrowed = narrow(pre.borderline, highlight, target_share=narrow_share)
         to_score = narrowed.to_scorer
         narrow_stats = narrowed.stats(len(spans))
-    prescore(to_score, highlight, HeuristicScorer(), cache or ScoreCache())
+    gated = [gate_span(s) for s in to_score]
+    local_ids = {s.id for s, g in zip(to_score, gated) if g.sensitivity != "none"}
+    remote_spans = [s for s in to_score if s.id not in local_ids]
+    local_spans = [s for s in to_score if s.id in local_ids]
+    active_cache = cache or ScoreCache()
+    score_stats = prescore(remote_spans, highlight, active_scorer, active_cache)
+    if local_spans:
+        h_scores = HeuristicScorer().score(local_spans, highlight).scores
+        for s in local_spans:
+            s.relevance, s.load_bearing = h_scores[s.id]
     budget = budget_tokens or max(1, int(tokens_before * budget_ratio))
     pins = enforce_pin_budget(spans, budget)
     out = run_core(spans, budget, highlight)
@@ -76,6 +106,7 @@ def jev_arm(raw: list[dict], highlight: str, budget_ratio: float,
     decisions = {d["id"]: d["decision"] for d in out["decisions"]}
     return {
         "arm": "jev" if narrow_share is None else "jev_narrowed",
+        "backend": score_stats["backend"],
         "text": out["text"],
         "kept_ids": set(out["kept_ids"]),
         "tombstoned_ids": set(out["dropped_ids"]),
@@ -87,6 +118,7 @@ def jev_arm(raw: list[dict], highlight: str, budget_ratio: float,
         "bands": pre.bands,
         "narrowing": narrow_stats,
         "prefilter": pre.stats(),
+        "redaction_findings": _summarize_redaction(to_score),
         "decisions": decisions,
         "pins": pins,
         "budget_overshoot_tokens": max(0, out["tokens_after"] - budget),

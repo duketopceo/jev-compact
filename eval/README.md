@@ -4,8 +4,11 @@ Synthetic only, no live model, no keys. Heuristic scorer is the offline
 floor; the decision model wire shape was live-verified later, but these eval
 numbers use the offline heuristic floor, not the product claim. Summarization arm pending live model, not faked offline.
 
-Run: `python3 eval/loss.py && python3 eval/stress.py && python3 eval/scorecard.py`
-Fast invariants: `python3 -m unittest discover -s eval/tests` (5 tests).
+Run offline floor: `python3 eval/loss.py && python3 eval/stress.py && python3 eval/scorecard.py`
+Run live decision model (requires `OPENROUTER_API_KEY`):
+`python3 eval/loss.py --scorer live --model jev && python3 eval/scorecard.py`
+(swap `--model liquid` for `liquid/d1.3`; add `--instances 3` for a quick probe).
+Fast invariants: `python3 -m pytest -q eval/tests` (6 tests).
 Raw results with per-instance losses: `eval/results/{loss,stress,scorecard}.json`.
 
 ## Loss test
