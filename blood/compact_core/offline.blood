@@ -1,0 +1,900 @@
+namespace offline
+
+const RE_BM25_TOKEN: Option<regex.Matcher> = (try regex.Matcher.compile("[a-z0-9][a-z0-9_./-]*", regex.CompileOptions {})).ok()
+const RE_PREFILTER_CONSTRAINT: Option<regex.Matcher> = (try regex.Matcher.compile("(?i)\\b(never|always|must|do not|don't|constraint|decided|require[sd]?|only use|no longer|ruled out|exactly|remember)\\b", regex.CompileOptions {})).ok()
+const RE_PREFILTER_ERROR: Option<regex.Matcher> = (try regex.Matcher.compile("(?i)\\b(error|exception|traceback|failed|failure|panic|fatal)\\b", regex.CompileOptions {})).ok()
+const RE_RESOLVED: Option<regex.Matcher> = (try regex.Matcher.compile("(?i)\\b(fixed|resolved|all green|tests? pass|passing now|root cause)\\b", regex.CompileOptions {})).ok()
+const RE_WORD: Option<regex.Matcher> = (try regex.Matcher.compile("[a-z0-9_./-]{3,}", regex.CompileOptions {})).ok()
+const RE_HEUR_CONSTRAINT: Option<regex.Matcher> = (try regex.Matcher.compile("(?i)\\b(never|always|must|do not|don't|constraint|decided|require[sd]?|only use|no longer|ruled out|pinned|exactly)\\b", regex.CompileOptions {})).ok()
+const RE_HEUR_ERROR: Option<regex.Matcher> = (try regex.Matcher.compile("(?i)\\b(error|exception|traceback|failed|failure|panic|fatal|assert\\w*|exit code [1-9])\\b", regex.CompileOptions {})).ok()
+const RE_HEUR_IDENT: Option<regex.Matcher> = (try regex.Matcher.compile("\\b(?:[A-Za-z_][\\w]*[/.][\\w./-]+|\\w+-\\d[\\w-]*|v?\\d+\\.\\d+\\.\\d+)\\b", regex.CompileOptions {})).ok()
+const RE_PIECE_BLANK: Option<regex.Matcher> = (try regex.Matcher.compile("\\n\\s*\\n", regex.CompileOptions {})).ok()
+const RE_PIECE_NL: Option<regex.Matcher> = (try regex.Matcher.compile("\\n", regex.CompileOptions {})).ok()
+const RE_PIECE_SENT: Option<regex.Matcher> = (try regex.Matcher.compile("[.!?]\\s+", regex.CompileOptions {})).ok()
+
+const MAX_SUBSPAN_TOKENS: u64 = 512
+const MAX_CHARS: u64 = 2048
+
+fn matcher(opt: Option<regex.Matcher>) -> regex.Matcher fails { support.BadInput } {
+    match opt {
+        .Some(m) => m.clone(),
+        .None => fail support.BadInput.Bad,
+    }
+}
+
+fn is_stop(t: str) -> bool {
+    t == "the" || t == "and" || t == "for" || t == "with" || t == "that"
+        || t == "this" || t == "from" || t == "are" || t == "was"
+        || t == "were" || t == "has" || t == "have" || t == "had"
+        || t == "not" || t == "but" || t == "you" || t == "your"
+        || t == "our" || t == "their" || t == "its" || t == "into"
+        || t == "over" || t == "under" || t == "then" || t == "than"
+        || t == "when" || t == "what" || t == "which" || t == "current"
+        || t == "work" || t == "intent"
+}
+
+fn tokenize_bm25(text: str) -> Vec<str> fails { support.BadInput } {
+    let low = std.text.lower(text)
+    let m = matcher(RE_BM25_TOKEN)?
+    let spans = regex.find_all(m, low.clone())
+    let out: Vec<str> = []
+    for sp in spans.view_of() {
+        let tok = low[sp.lo..sp.hi].clone()
+        if tok.len >= 3 && !is_stop(tok) {
+            out.push(tok)
+        }
+    }
+    out
+}
+
+fn tokenize_words(text: str) -> Vec<str> fails { support.BadInput } {
+    let low = std.text.lower(text)
+    let m = matcher(RE_WORD)?
+    let spans = regex.find_all(m, low.clone())
+    let out: Vec<str> = []
+    for sp in spans.view_of() {
+        let tok = low[sp.lo..sp.hi].clone()
+        if !is_stop(tok) {
+            out.push(tok)
+        }
+    }
+    out
+}
+
+fn contains_str(items: Vec<str>, want: str) -> bool {
+    for x in items {
+        if x == want { return true }
+    }
+    false
+}
+
+fn count_token(doc: Vec<str>, want: str) -> u64 {
+    let n: u64 = 0
+    for t in doc {
+        if t == want { n = n + 1 }
+    }
+    n
+}
+
+fn char_f64(x: u64) -> f64 {
+    x.to_f64()
+}
+
+fn f64_cmp(a: f64, b: f64) -> std.Ordering {
+    if a < b {
+        std.Ordering.Less
+    } else if a > b {
+        std.Ordering.Greater
+    } else {
+        std.Ordering.Equal
+    }
+}
+
+pub struct PrefilterOut {
+    pub spans: Vec<support.Span>,
+    pub borderline: Vec<u64>,
+    pub stats: std.json.Value,
+}
+
+pub struct NarrowOut {
+    pub to_scorer: Vec<u64>,
+    pub stats: std.json.Value,
+}
+
+fn collapse_log_lines(text: str) -> (str, u64) {
+    let lines = std.text.lines(text)
+    if lines.len() < 4 {
+        return (text.clone(), 0u64)
+    }
+    let counts: std.Map<str, u64> = std.Map.new<str, u64>()
+    for line in lines.clone() {
+        let stripped = line.trim()
+        if !stripped.is_empty() {
+            let cur = match counts.lookup_str(stripped) {
+                .Some(v) => v,
+                .None => 0u64,
+            }
+            counts.insert(stripped.clone(), cur + 1u64)
+        }
+    }
+    let repeated: std.Map<str, bool> = std.Map.new<str, bool>()
+    for line in lines.clone() {
+        let stripped = line.trim()
+        if !stripped.is_empty() {
+            let c = match counts.lookup_str(stripped) {
+                .Some(v) => v,
+                .None => 0u64,
+            }
+            if c >= 3 {
+                repeated.insert(stripped.clone(), true)
+            }
+        }
+    }
+    if repeated.len() == 0 {
+        return (text.clone(), 0u64)
+    }
+    let seen: std.Map<str, bool> = std.Map.new<str, bool>()
+    let out: Vec<str> = []
+    let removed: u64 = 0
+    for line in lines {
+        let stripped = line.trim()
+        let is_rep = match repeated.lookup_str(stripped) {
+            .Some(v) => v,
+            .None => false,
+        }
+        if is_rep {
+            let already = match seen.lookup_str(stripped) {
+                .Some(v) => v,
+                .None => false,
+            }
+            if already {
+                removed = removed + 1
+                continue
+            }
+            seen.insert(stripped.clone(), true)
+            let c = match counts.lookup_str(stripped) {
+                .Some(v) => v,
+                .None => 0u64,
+            }
+            out.push("${line} (x${c})")
+        } else {
+            out.push(line.clone())
+        }
+    }
+    (std.text.join(out, "\n"), removed)
+}
+
+fn prefilter(spans_in: Vec<support.Span>, tail_keep: u64)
+        -> PrefilterOut fails { support.BadInput } {
+    let spans = spans_in.clone()
+    let n = spans.len()
+    let tail_start: u64 = if tail_keep >= n { 0 } else { n - tail_keep }
+
+    for i in 0..n {
+        let (collapsed, removed) = collapse_log_lines(spans[i].text.clone())
+        if removed > 0 {
+            spans[i].text = collapsed.clone()
+            spans[i].tokens = support.est_tokens(collapsed)
+        }
+    }
+
+    let keys: std.Map<str, u64> = std.Map.new<str, u64>()
+    let groups: Vec<Vec<u64>> = []
+    for i in 0..n {
+        if !spans[i].text.trim().is_empty() {
+            let key = "${spans[i].kind.len}:${spans[i].kind}${spans[i].text}"
+            let found = keys.lookup_str(key)
+            match found {
+                .Some(gi) => groups[gi].push(i),
+                .None => {
+                    let gi = groups.len()
+                    keys.insert(key.clone(), gi)
+                    let g: Vec<u64> = [i]
+                    groups.push(g)
+                },
+            }
+        }
+    }
+
+    let band: Vec<str> = []
+    for i in 0..n {
+        band.push("".clone())
+        let _ = i
+    }
+    for group in groups {
+        if group.len() >= 2 {
+            let keeper = if spans[group[0]].kind == "user_turn" {
+                group[0]
+            } else {
+                group[group.len() - 1]
+            }
+            for idx in group {
+                if idx == keeper || idx >= tail_start {
+                    continue
+                }
+                band[idx] = "drop".clone()
+                spans[idx].rel = 0.0
+                spans[idx].load = 0.0
+            }
+        }
+    }
+
+    let resolved_m = matcher(RE_RESOLVED)?
+    let constraint_m = matcher(RE_PREFILTER_CONSTRAINT)?
+    let error_m = matcher(RE_PREFILTER_ERROR)?
+    let last_resolved: i64 = -1
+    for i in 0..n {
+        if regex.is_match(resolved_m, spans[i].text.clone()) {
+            last_resolved = i.to_i64()
+        }
+    }
+
+    let borderline: Vec<u64> = []
+    let keep_count: u64 = 0
+    let drop_count: u64 = 0
+    let borderline_count: u64 = 0
+    for i in 0..n {
+        if !band[i].is_empty() {
+            if band[i] == "drop" { drop_count = drop_count + 1 }
+            if band[i] == "keep" { keep_count = keep_count + 1 }
+            continue
+        }
+        if spans[i].text.trim().is_empty() {
+            band[i] = "drop".clone()
+            spans[i].rel = 0.0
+            spans[i].load = 0.0
+            drop_count = drop_count + 1
+        } else if i >= tail_start {
+            band[i] = "keep".clone()
+            spans[i].rel = 1.0
+            spans[i].load = 0.5
+            keep_count = keep_count + 1
+        } else if spans[i].kind == "user_turn"
+                && regex.is_match(constraint_m, spans[i].text.clone()) {
+            band[i] = "keep".clone()
+            spans[i].rel = 0.9
+            spans[i].load = 0.95
+            spans[i].pin_source = "prefilter_constraint".clone()
+            keep_count = keep_count + 1
+        } else if regex.is_match(error_m, spans[i].text.clone())
+                && i.to_i64() > last_resolved {
+            band[i] = "keep".clone()
+            spans[i].rel = 0.9
+            spans[i].load = 0.85
+            spans[i].pin_source = "prefilter_error".clone()
+            keep_count = keep_count + 1
+        } else {
+            band[i] = "borderline".clone()
+            borderline.push(i)
+            borderline_count = borderline_count + 1
+        }
+    }
+
+    let total_den = if n < 1 { 1u64 } else { n }
+    let share = support.round4(char_f64(borderline_count) / char_f64(total_den))
+    let stats = std.json.object()
+    stats.push("keep", support.num_value(keep_count))
+    stats.push("drop", support.num_value(drop_count))
+    stats.push("borderline", support.num_value(borderline_count))
+    stats.push("total", support.num_value(n))
+    stats.push("borderline_share", support.f64_value(share))
+    PrefilterOut { spans: spans, borderline: borderline, stats: stats.finish() }
+}
+
+struct Markers {
+    constraint: bool,
+    error: bool,
+    ident: bool,
+}
+
+fn scan_window(text: str) -> str {
+    let n = support.char_count(text)
+    if n <= 4000 {
+        return text.clone()
+    }
+    let cb = support.char_to_byte(text)
+    let a = text[cb[0]..cb[2000]].clone()
+    let b = text[cb[n - 2000]..cb[n]].clone()
+    "${a}\n${b}"
+}
+
+fn has_digit(s: str) -> bool {
+    for c in s.chars() {
+        if c >= 48u32 && c <= 57u32 { return true }
+    }
+    false
+}
+
+fn count_byte(s: str, want: u8) -> u64 {
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < s.len {
+        if s.byte(i) == want { n = n + 1 }
+        i = i + 1
+    }
+    n
+}
+
+fn markers_from_tokens(tokens: Vec<str>, text: str) -> Markers {
+    let low = std.text.lower(scan_window(text))
+    let constraint = contains_str(tokens.clone(), "never".clone())
+        || contains_str(tokens.clone(), "always".clone())
+        || contains_str(tokens.clone(), "must".clone())
+        || contains_str(tokens.clone(), "constraint".clone())
+        || contains_str(tokens.clone(), "decided".clone())
+        || contains_str(tokens.clone(), "require".clone())
+        || contains_str(tokens.clone(), "requires".clone())
+        || contains_str(tokens.clone(), "required".clone())
+        || contains_str(tokens.clone(), "exactly".clone())
+        || contains_str(tokens.clone(), "pinned".clone())
+        || std.text.contains(low.clone(), "do not")
+        || std.text.contains(low.clone(), "don't")
+        || std.text.contains(low.clone(), "only use")
+        || std.text.contains(low.clone(), "no longer")
+        || std.text.contains(low.clone(), "ruled out")
+    let error = contains_str(tokens.clone(), "error".clone())
+        || contains_str(tokens.clone(), "exception".clone())
+        || contains_str(tokens.clone(), "traceback".clone())
+        || contains_str(tokens.clone(), "failed".clone())
+        || contains_str(tokens.clone(), "failure".clone())
+        || contains_str(tokens.clone(), "panic".clone())
+        || contains_str(tokens.clone(), "fatal".clone())
+        || std.text.contains(low, "exit code")
+    let ident: bool = false
+    for t in tokens.clone() {
+        if std.text.contains(t.clone(), "/")
+            || (std.text.contains(t.clone(), ".") && has_digit(t.clone()))
+            || (count_byte(t.clone(), 45u8) >= 4 && t.len >= 32) {
+            ident = true
+            break
+        }
+    }
+    Markers { constraint: constraint, error: error, ident: ident }
+}
+
+fn marker_load(span: support.Span, m: Markers) -> f64 {
+    let load = 0.05
+        + 0.35 * (if m.constraint { 1.0 } else { 0.0 })
+        + 0.30 * (if m.error { 1.0 } else { 0.0 })
+        + 0.10 * (if m.ident { 1.0 } else { 0.0 })
+    let with_turn = if span.kind == "user_turn" { load + 0.10 } else { load }
+    let with_tool = if span.kind == "tool" && support.char_count(span.text) > 4000 {
+        with_turn - 0.05
+    } else {
+        with_turn
+    }
+    let lower = if with_tool < 0.0 { 0.0 } else { with_tool }
+    let cap_load: f64 = 0.79
+    if lower > cap_load { cap_load } else { lower }
+}
+
+fn narrow(mut spans: Vec<support.Span>, borderline: Vec<u64>,
+           highlight_text: str, target_share: f64)
+        -> NarrowOut fails { support.BadInput } {
+    let m = borderline.len()
+    if m == 0 {
+        let stats = std.json.object()
+        stats.push("borderline_in", support.num_value(0))
+        stats.push("to_scorer", support.num_value(0))
+        stats.push("decided_locally", support.num_value(0))
+        stats.push("exempt_load_markers", support.num_value(0))
+        stats.push("scorer_share_of_all", support.f64_value(0.0))
+        stats.push("scorer_share_of_borderline", support.f64_value(0.0))
+        return NarrowOut { to_scorer: [], stats: stats.finish() }
+    }
+    let docs: Vec<Vec<str>> = []
+    for idx in borderline.clone() {
+        docs.push(tokenize_bm25(spans[idx].text.clone())?)
+    }
+    let query = tokenize_bm25(highlight_text)?
+    let query_uniq: Vec<str> = []
+    for t in query.clone() {
+        if !contains_str(query_uniq.clone(), t.clone()) {
+            query_uniq.push(t.clone())
+        }
+    }
+    let n_f = char_f64(m)
+    let total_len: u64 = 0
+    for doc in docs.clone() {
+        total_len = total_len + doc.len()
+    }
+    let avgdl = char_f64(total_len) / n_f
+    let avgdl_eff = if avgdl < 1.0 { 1.0 } else { avgdl }
+
+    let df: std.Map<str, u64> = std.Map.new<str, u64>()
+    for doc in docs.clone() {
+        let uniq: Vec<str> = []
+        for t in doc {
+            if !contains_str(uniq.clone(), t.clone()) {
+                uniq.push(t.clone())
+            }
+        }
+        for t in uniq {
+            let c = match df.lookup_str(t) {
+                .Some(v) => v,
+                .None => 0u64,
+            }
+            df.insert(t.clone(), c + 1u64)
+        }
+    }
+
+    let raw: Vec<f64> = []
+    for _i in 0..m {
+        raw.push(0.0)
+    }
+    if query_uniq.len() > 0 {
+        for i in 0..m {
+            let doc = docs[i].clone()
+            if doc.len() > 0 {
+                let dl = char_f64(doc.len())
+                let total: f64 = 0.0
+                for term in query_uniq.clone() {
+                    let f = count_token(doc.clone(), term.clone())
+                    if f == 0 { continue }
+                    let c = match df.lookup_str(term.clone()) {
+                        .Some(v) => v,
+                        .None => 0u64,
+                    }
+                    let cf = char_f64(c)
+                    let idf = std.f64.ln(1.0 + (n_f - cf + 0.5) / (cf + 0.5))
+                    let ff = char_f64(f)
+                    let denom = ff + 1.5 * (1.0 - 0.75 + 0.75 * dl / avgdl_eff)
+                    total = total + idf * ff * 2.5 / denom
+                }
+                raw[i] = total
+            }
+        }
+    }
+    let hi: f64 = 0.0
+    for r in raw.clone() {
+        if r > hi { hi = r }
+    }
+    let norm: Vec<f64> = []
+    for r in raw {
+        if hi > 0.0 { norm.push(r / hi) } else { norm.push(0.0) }
+    }
+    let ordered = norm.clone()
+    ordered.sort_by { a, b => f64_cmp(a, b) }
+    let median = ordered[ordered.len() / 2]
+
+    let markers: Vec<Markers> = []
+    let exempt_local: Vec<u64> = []
+    for i in 0..m {
+        let mk = markers_from_tokens(docs[i].clone(), spans[borderline[i]].text.clone())
+        if mk.constraint || mk.error {
+            exempt_local.push(i)
+        }
+        markers.push(mk)
+    }
+
+    let forced: Vec<u64> = []
+    for i in 0..m {
+        if exempt_local.contains(i) && norm[i] < median {
+            forced.push(i)
+        }
+    }
+    forced.sort_by { a, b =>
+        let ka = -(marker_load(spans[borderline[a]].clone(), markers[a].clone()) - norm[a])
+        let kb = -(marker_load(spans[borderline[b]].clone(), markers[b].clone()) - norm[b])
+        if ka < kb {
+            std.Ordering.Less
+        } else if ka > kb {
+            std.Ordering.Greater
+        } else {
+            std.Ordering.Equal
+        }
+    }
+    let rest: Vec<u64> = []
+    for i in 0..m {
+        if !forced.contains(i) {
+            rest.push(i)
+        }
+    }
+    rest.sort_by { a, b =>
+        f64_cmp(std.f64.abs(norm[a] - median), std.f64.abs(norm[b] - median))
+    }
+    let target = std.f64.round_ties_even(char_f64(m) * target_share)
+    let budget_raw = target.to_u64()
+    let budget = if budget_raw < 1 { 1 } else { budget_raw }
+    let chosen: Vec<u64> = []
+    for i in forced.clone() {
+        if chosen.len() >= budget { break }
+        chosen.push(i)
+    }
+    for i in rest {
+        if chosen.len() >= budget { break }
+        if !chosen.contains(i) {
+            chosen.push(i)
+        }
+    }
+
+    let to_scorer: Vec<u64> = []
+    let decided_count: u64 = 0
+    for i in 0..m {
+        if chosen.contains(i) {
+            to_scorer.push(borderline[i])
+        } else {
+            let span_idx = borderline[i]
+            spans[span_idx].rel = support.round4(0.05 + 0.9 * norm[i])
+            let load = support.round4(marker_load(spans[span_idx].clone(), markers[i].clone()))
+            spans[span_idx].load = load
+            if load >= 0.8 {
+                spans[span_idx].pin_source = "bm25_local".clone()
+            }
+            decided_count = decided_count + 1
+        }
+    }
+    let total_spans = spans.len()
+    let denom_all = if total_spans < 1 { 1u64 } else { total_spans }
+    let denom_b = if m < 1 { 1u64 } else { m }
+    let stats = std.json.object()
+    stats.push("borderline_in", support.num_value(m))
+    stats.push("to_scorer", support.num_value(to_scorer.len()))
+    stats.push("decided_locally", support.num_value(decided_count))
+    stats.push("exempt_load_markers", support.num_value(exempt_local.len()))
+    stats.push("scorer_share_of_all", support.f64_value(support.round4(
+        char_f64(to_scorer.len()) / char_f64(denom_all))))
+    stats.push("scorer_share_of_borderline", support.f64_value(support.round4(
+        char_f64(to_scorer.len()) / char_f64(denom_b))))
+    NarrowOut { to_scorer: to_scorer, stats: stats.finish() }
+}
+
+fn score_heuristic(spans_in: Vec<support.Span>, to_score: Vec<u64>,
+                   highlight_text: str) -> Vec<support.Span>
+        fails { support.BadInput } {
+    let spans = spans_in
+    let hterms_all = tokenize_words(highlight_text)?
+    let hterms: Vec<str> = []
+    for t in hterms_all {
+        if !contains_str(hterms.clone(), t.clone()) {
+            hterms.push(t.clone())
+        }
+    }
+    let n_f = char_f64(if to_score.len() < 1 { 1u64 } else { to_score.len() })
+    for idx in to_score.clone() {
+        let terms = tokenize_words(spans[idx].text.clone())?
+        let relevance: f64 = if hterms.len() > 0 && terms.len() > 0 {
+            let hits: u64 = 0
+            for t in terms.clone() {
+                if contains_str(hterms.clone(), t) {
+                    hits = hits + 1
+                }
+            }
+            let hf = char_f64(hits)
+            let overlap = hf / (hf + 6.0)
+            let covered: u64 = 0
+            for h in hterms.clone() {
+                if contains_str(terms.clone(), h) {
+                    covered = covered + 1
+                }
+            }
+            let coverage = char_f64(covered) / char_f64(hterms.len())
+            0.65 * overlap + 0.35 * coverage
+        } else {
+            0.1
+        }
+        let recency = if spans[idx].position > 0 {
+            0.1 * (char_f64(spans[idx].position) / n_f)
+        } else {
+            0.0
+        }
+        let rel_raw = relevance + recency
+            + (if spans[idx].kind == "user_turn" { 0.15 } else { 0.0 })
+        let constraint = regex.is_match(matcher(RE_HEUR_CONSTRAINT)?
+            , spans[idx].text.clone())
+        let error = regex.is_match(matcher(RE_HEUR_ERROR)?, spans[idx].text.clone())
+        let ident = regex.is_match(matcher(RE_HEUR_IDENT)?, spans[idx].text.clone())
+        let load = 0.1
+            + (if constraint { 0.55 } else { 0.0 })
+            + (if error { 0.4 } else { 0.0 })
+            + (if ident { 0.15 } else { 0.0 })
+            + (if spans[idx].kind == "user_turn" { 0.2 } else { 0.0 })
+            - (if spans[idx].kind == "tool" && support.char_count(spans[idx].text) > 4000 {
+                0.05
+            } else {
+                0.0
+            })
+        let rel = support.round4(support.clamp01(rel_raw))
+        let ldd = support.round4(support.clamp01(load))
+        spans[idx].rel = rel
+        spans[idx].load = ldd
+        if ldd >= 0.8 && spans[idx].pin_source == "unknown" {
+            spans[idx].pin_source = "heuristic".clone()
+        }
+    }
+    spans.clone()
+}
+
+fn enforce_pin_budget(spans_in: Vec<support.Span>, budget_tokens: u64,
+                      tail_keep: u64, pin_share: f64) -> (std.json.Value, Vec<support.Span>) {
+    let spans = spans_in
+    let n = spans.len()
+    let tail_start: u64 = if tail_keep == 0 {
+        n
+    } else if tail_keep >= n {
+        0
+    } else {
+        n - tail_keep
+    }
+    let tail_tokens: u64 = 0
+    for i in tail_start..n {
+        tail_tokens = tail_tokens + spans[i].tokens
+    }
+    let raw_cap = std.f64.floor(pin_share * char_f64(budget_tokens))
+    let cap_i = raw_cap.to_i64() - tail_tokens.to_i64()
+    let cap: u64 = if cap_i > 0 { cap_i.to_u64() } else { 0u64 }
+    let pins: Vec<u64> = []
+    for i in 0..tail_start {
+        if spans[i].load >= 0.8 && !spans[i].text.trim().is_empty() {
+            pins.push(i)
+        }
+    }
+    let pin_tokens_before: u64 = 0
+    for i in pins.clone() {
+        pin_tokens_before = pin_tokens_before + spans[i].tokens
+    }
+    let pin_tokens = pin_tokens_before
+    let demoted: Vec<u64> = []
+    if pin_tokens > cap {
+        let sorted_pins = pins.clone()
+        sorted_pins.sort_by { a, b =>
+            if spans[a].rel < spans[b].rel {
+                std.Ordering.Less
+            } else if spans[a].rel > spans[b].rel {
+                std.Ordering.Greater
+            } else if spans[a].tokens > spans[b].tokens {
+                std.Ordering.Less
+            } else if spans[a].tokens < spans[b].tokens {
+                std.Ordering.Greater
+            } else if spans[a].position < spans[b].position {
+                std.Ordering.Less
+            } else if spans[a].position > spans[b].position {
+                std.Ordering.Greater
+            } else {
+                std.Ordering.Equal
+            }
+        }
+        for i in sorted_pins {
+            if pin_tokens <= cap { break }
+            spans[i].load = 0.79
+            pin_tokens = pin_tokens - spans[i].tokens
+            demoted.push(i)
+        }
+    }
+    let sources: Vec<str> = []
+    for i in pins.clone() {
+        if !contains_str(sources.clone(), spans[i].pin_source.clone()) {
+            sources.push(spans[i].pin_source.clone())
+        }
+    }
+    let by_source = std.json.object()
+    for src in sources {
+        let pc: u64 = 0
+        let pt: u64 = 0
+        let dc: u64 = 0
+        let dt: u64 = 0
+        for i in pins.clone() {
+            if spans[i].pin_source == src {
+                pc = pc + 1
+                pt = pt + spans[i].tokens
+            }
+        }
+        for i in demoted.clone() {
+            if spans[i].pin_source == src {
+                dc = dc + 1
+                dt = dt + spans[i].tokens
+            }
+        }
+        let entry = std.json.object()
+        entry.push("pins", support.num_value(pc))
+        entry.push("pin_tokens", support.num_value(pt))
+        entry.push("demoted", support.num_value(dc))
+        entry.push("demoted_tokens", support.num_value(dt))
+        by_source.push(src.clone(), entry.finish())
+    }
+    let demoted_ids: Vec<str> = []
+    let demoted_tokens: u64 = 0
+    for i in demoted.clone() {
+        demoted_ids.push(spans[i].id.clone())
+        demoted_tokens = demoted_tokens + spans[i].tokens
+    }
+    let out = std.json.object()
+    out.push("pin_share", support.f64_value(pin_share))
+    out.push("pin_cap_tokens", support.num_value(cap))
+    out.push("tail_tokens", support.num_value(tail_tokens))
+    out.push("pin_tokens_before", support.num_value(pin_tokens_before))
+    out.push("pin_tokens_after", support.num_value(pin_tokens))
+    out.push("pin_count", support.num_value(pins.len()))
+    out.push("demoted_count", support.num_value(demoted.len()))
+    out.push("demoted_tokens", support.num_value(demoted_tokens))
+    out.push("demoted_ids", support.str_list(demoted_ids))
+    out.push("by_source", by_source.finish())
+    (out.finish(), spans.clone())
+}
+
+fn piece_matcher(index: u64, suffix: str)
+        -> regex.Matcher fails { support.BadInput } {
+    let _ = suffix
+    if index == 0 {
+        matcher(RE_PIECE_BLANK)?
+    } else if index == 1 {
+        matcher(RE_PIECE_NL)?
+    } else {
+        matcher(RE_PIECE_SENT)?
+    }
+}
+
+fn pack_pieces(text: str, cb: Vec<u64>, max_chars: u64,
+               start: u64, end: u64, pattern_index: u64,
+               mut bounds: Vec<(u64,u64)>) fails { support.BadInput } {
+    if end - start <= max_chars {
+        if end > start {
+            bounds.push((start, end))
+        }
+        return
+    }
+    if pattern_index >= 3 {
+        let pos = start
+        while pos < end {
+            let nxt = if pos + max_chars > end { end } else { pos + max_chars }
+            bounds.push((pos, nxt))
+            pos = nxt
+        }
+        return
+    }
+    let sub = text[cb[start]..cb[end]].clone()
+    let matcher = piece_matcher(pattern_index, "")?
+    let spans = regex.find_all(matcher, sub.clone())
+    let cuts: Vec<u64> = []
+    for sp in spans.view_of() {
+        let ce = start + std.text.char_count(sub[0..sp.hi].clone())
+        if ce > start && ce < end {
+            cuts.push(ce)
+        }
+    }
+    if cuts.len() == 0 {
+        pack_pieces(text.clone(), cb.clone(), max_chars, start, end, 3u64, mut bounds)?
+        return
+    }
+    let pos = start
+    let last = start
+    for cut in cuts {
+        if cut - pos > max_chars && last > pos {
+            pack_pieces(text.clone(), cb.clone(), max_chars, pos, last,
+                        pattern_index + 1, mut bounds)?
+            pos = last
+        }
+        last = cut
+    }
+    if end - pos > max_chars && last > pos {
+        pack_pieces(text.clone(), cb.clone(), max_chars, pos, last,
+                    pattern_index + 1, mut bounds)?
+        pos = last
+    }
+    if pos < end {
+        pack_pieces(text.clone(), cb.clone(), max_chars, pos, end,
+                    pattern_index + 1, mut bounds)?
+    }
+}
+
+fn piece_slices(text: str, max_chars: u64) -> Vec<(u64,u64)> fails { support.BadInput } {
+    let cb = support.char_to_byte(text)
+    let bounds: Vec<(u64,u64)> = []
+    pack_pieces(text.clone(), cb.clone(), max_chars, 0u64,
+                support.char_count(text), 0u64, mut bounds)?
+    let merged: Vec<(u64,u64)> = []
+    for pair in bounds {
+        if merged.len() > 0 && pair.1 - merged[merged.len() - 1].0 <= max_chars {
+            merged[merged.len() - 1] = (merged[merged.len() - 1].0, pair.1)
+        } else {
+            merged.push(pair)
+        }
+    }
+    merged
+}
+
+fn split_giant_spans(spans_in: Vec<support.Span>)
+        -> Vec<support.Span> fails { support.BadInput } {
+    let out: Vec<support.Span> = []
+    for span in spans_in {
+        let chars = support.char_count(span.text)
+        if span.tokens <= MAX_SUBSPAN_TOKENS || chars <= MAX_CHARS {
+            out.push(span.clone())
+            continue
+        }
+        let pieces = piece_slices(span.text.clone(), MAX_CHARS)?
+        if pieces.len() <= 1 {
+            out.push(span.clone())
+            continue
+        }
+        let cb = support.char_to_byte(span.text)
+        for pi in 0..pieces.len() {
+            let pair = pieces[pi]
+            let subtext = span.text[cb[pair.0]..cb[pair.1]].clone()
+            let tokens = support.est_tokens(subtext.clone())
+            out.push(support.new_span(0u64, "s0".clone(), span.kind.clone(),
+                                      subtext, tokens, 0u64))
+        }
+    }
+    for i in 0..out.len() {
+        out[i].id = "s${i}"
+        out[i].idx = i
+        out[i].position = i
+    }
+    out
+}
+
+fn parse_raw_spans(root: std.json.Value) -> Vec<support.Span> fails { support.BadInput } {
+    let spans_v = support.field(root, "spans")?
+    let spans: Vec<support.Span> = []
+    match spans_v {
+        .List { items } => {
+            for i in 0..items.len() {
+                let sv = items[i].clone()
+                let text = match support.opt_field(sv.clone(), "text") {
+                    .Some(v) => support.as_str(v)?,
+                    .None => "".clone(),
+                }
+                let tokens = match support.opt_field(sv.clone(), "token_est") {
+                    .Some(v) => support.as_u64(v)?,
+                    .None => support.est_tokens(text.clone()),
+                }
+                spans.push(support.new_span(
+                    i,
+                    support.as_str(support.field(sv.clone(), "id")?)?,
+                    match support.opt_field(sv.clone(), "kind") {
+                        .Some(v) => support.as_str(v)?,
+                        .None => "other".clone(),
+                    },
+                    text, tokens, i))
+            }
+        },
+        _ => fail support.BadInput.Bad,
+    }
+    spans
+}
+
+pub fn run_offline(root: std.json.Value)
+        -> std.json.Value fails { support.BadInput, std.json.Bad } {
+    let budget = support.as_u64(support.field(root.clone(), "budget_tokens")?)? 
+    let tail_keep = match support.opt_field(root.clone(), "tail_keep") {
+        .Some(v) => support.as_u64(v)?,
+        .None => 4u64,
+    }
+    let highlight = match support.opt_field(root.clone(), "highlight_text") {
+        .Some(v) => support.as_str(v)?,
+        .None => "".clone(),
+    }
+    let narrow_share = match support.opt_field(root.clone(), "narrow_share") {
+        .Some(v) => support.as_f64(v)?,
+        .None => 0.15,
+    }
+    let pin_share = match support.opt_field(root.clone(), "pin_share") {
+        .Some(v) => support.as_f64(v)?,
+        .None => 0.60,
+    }
+    let raw = parse_raw_spans(root.clone())?
+    let split = split_giant_spans(raw)?
+    let pre = prefilter(split, tail_keep)?
+    let spans = pre.spans.clone()
+    let prefilter_stats = pre.stats.clone()
+    let nar = narrow(mut spans, pre.borderline.clone(), highlight.clone(),
+                     narrow_share)?
+    let narrowing_stats = nar.stats.clone()
+    let scored = score_heuristic(spans, nar.to_scorer.clone(), highlight.clone())?
+    spans = scored
+    let (pins_value, pinned) = enforce_pin_budget(spans, budget, tail_keep, pin_share)
+    spans = pinned
+    let scores = std.json.object()
+    for sp in spans.clone() {
+        let pair: Vec<std.json.Value> = []
+        pair.push(support.f64_value(sp.rel))
+        pair.push(support.f64_value(sp.load))
+        scores.push(sp.id.clone(), std.json.Value.List { items: pair.items })
+    }
+    let core = compact_core.compact_scored(
+        spans, budget, tail_keep, highlight,
+        .Some(prefilter_stats), .Some(narrowing_stats),
+        .Some(pins_value), .Some(scores.finish()))
+    core
+}

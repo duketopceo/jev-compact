@@ -110,7 +110,10 @@ jobs:
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - name: Build core and run parity
         run: |
-          cd blood/compact_core && blood test && blood build --release -o ../compact-core
+          cd blood/compact_core
+          blood pkg fetch
+          blood test
+          blood build --release -o ../compact-core
           cd .. && python3 tools/parity.py
       - name: Full tests with core present
         run: |

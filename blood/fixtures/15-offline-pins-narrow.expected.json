@@ -1,0 +1,161 @@
+{
+ "kept_ids": [
+  "s0",
+  "s1",
+  "s2",
+  "s3",
+  "s4",
+  "s5",
+  "s6",
+  "s7",
+  "s9",
+  "s10"
+ ],
+ "dropped_ids": [
+  "s8"
+ ],
+ "tombstones": [
+  {
+   "range": "s8",
+   "receipt": "[[s8 tombstoned · 1 span(s) · assistant_text · begins: Old resolved note.]]"
+  }
+ ],
+ "decisions": [
+  {
+   "id": "s0",
+   "decision": "keep"
+  },
+  {
+   "id": "s1",
+   "decision": "keep"
+  },
+  {
+   "id": "s2",
+   "decision": "keep"
+  },
+  {
+   "id": "s3",
+   "decision": "keep"
+  },
+  {
+   "id": "s4",
+   "decision": "keep"
+  },
+  {
+   "id": "s5",
+   "decision": "keep"
+  },
+  {
+   "id": "s6",
+   "decision": "keep"
+  },
+  {
+   "id": "s7",
+   "decision": "keep"
+  },
+  {
+   "id": "s8",
+   "decision": "tombstone"
+  },
+  {
+   "id": "s9",
+   "decision": "keep"
+  },
+  {
+   "id": "s10",
+   "decision": "keep"
+  }
+ ],
+ "tokens_before": 111,
+ "tokens_after": 130,
+ "stats": {
+  "spans": 11,
+  "kept": 10,
+  "tombstone_runs": 1,
+  "ratio": 1.171
+ },
+ "text": "CURRENT WORK: deployment config parser repair\n========================================\n[s0 · user_turn]\nAlways pin config/app.toml version v1.2.3 before deploy.\n\n[s1 · assistant_text]\nDeployment note discusses parser repair in config/app.toml.\n\n[s2 · tool]\nassert_equal failed in parser config test\n\n[s3 · assistant_text]\nPinned config parser decision recorded here.\n\n[s4 · tool]\nordinary deployment log output without markers\n\n[s5 · assistant_text]\nParser repair notes for deployment configuration.\n\n[s6 · tool]\nERROR: deployment exited with exit code 2\n\n[s7 · user_turn]\nNever drop the deployment constraint for parser config.\n\n[[s8 tombstoned · 1 span(s) · assistant_text · begins: Old resolved note.]]\n\n[s9 · assistant_text]\nRecent tail deployment note.\n\n[s10 · user_turn]\nRecent tail request.",
+ "prefilter": {
+  "keep": 4,
+  "drop": 0,
+  "borderline": 7,
+  "total": 11,
+  "borderline_share": 0.6364
+ },
+ "narrowing": {
+  "borderline_in": 7,
+  "to_scorer": 1,
+  "decided_locally": 6,
+  "exempt_load_markers": 3,
+  "scorer_share_of_all": 0.0909,
+  "scorer_share_of_borderline": 0.1429
+ },
+ "pins": {
+  "pin_share": 0.2,
+  "pin_cap_tokens": 12,
+  "tail_tokens": 12,
+  "pin_tokens_before": 27,
+  "pin_tokens_after": 0,
+  "pin_count": 2,
+  "demoted_count": 2,
+  "demoted_tokens": 27,
+  "demoted_ids": [
+   "s0",
+   "s7"
+  ],
+  "by_source": {
+   "prefilter_constraint": {
+    "pins": 2,
+    "pin_tokens": 27,
+    "demoted": 2,
+    "demoted_tokens": 27
+   }
+  }
+ },
+ "scores": {
+  "s0": [
+   0.9,
+   0.79
+  ],
+  "s1": [
+   0.8767,
+   0.15
+  ],
+  "s2": [
+   0.7262,
+   0.35
+  ],
+  "s3": [
+   0.6712,
+   0.4
+  ],
+  "s4": [
+   0.2556,
+   0.05
+  ],
+  "s5": [
+   0.95,
+   0.05
+  ],
+  "s6": [
+   0.7804,
+   0.5
+  ],
+  "s7": [
+   0.9,
+   0.79
+  ],
+  "s8": [
+   0.05,
+   0.05
+  ],
+  "s9": [
+   1.0,
+   0.5
+  ],
+  "s10": [
+   1.0,
+   0.5
+  ]
+ }
+}

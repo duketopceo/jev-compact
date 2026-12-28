@@ -1,0 +1,151 @@
+{
+ "kept_ids": [
+  "s0",
+  "s1",
+  "s2",
+  "s3",
+  "s4",
+  "s5",
+  "s6",
+  "s7",
+  "s8"
+ ],
+ "dropped_ids": [],
+ "tombstones": [],
+ "decisions": [
+  {
+   "id": "s0",
+   "decision": "keep"
+  },
+  {
+   "id": "s1",
+   "decision": "keep"
+  },
+  {
+   "id": "s2",
+   "decision": "keep"
+  },
+  {
+   "id": "s3",
+   "decision": "keep"
+  },
+  {
+   "id": "s4",
+   "decision": "keep"
+  },
+  {
+   "id": "s5",
+   "decision": "keep"
+  },
+  {
+   "id": "s6",
+   "decision": "keep"
+  },
+  {
+   "id": "s7",
+   "decision": "keep"
+  },
+  {
+   "id": "s8",
+   "decision": "keep"
+  }
+ ],
+ "tokens_before": 70,
+ "tokens_after": 78,
+ "stats": {
+  "spans": 9,
+  "kept": 9,
+  "tombstone_runs": 0,
+  "ratio": 1.114
+ },
+ "text": "CURRENT WORK: parser config repair\n========================================\n[s0 · user_turn]\nNever use staging for parser config.\n\n[s1 · tool]\nERROR: parser config failed\n\n[s2 · assistant_text]\npinned path config/parser.toml parser repair\n\n[s3 · assistant_text]\npinned path src/other.toml parser notes\n\n[s4 · assistant_text]\nordinary parser note about deployment config\n\n[s5 · tool]\nassert_equal failure in parser config test\n\n[s6 · assistant_text]\nParser test result summary.\n\n[s7 · assistant_text]\nTail parser one.\n\n[s8 · user_turn]\nTail parser two.",
+ "prefilter": {
+  "keep": 5,
+  "drop": 0,
+  "borderline": 4,
+  "total": 9,
+  "borderline_share": 0.4444
+ },
+ "narrowing": {
+  "borderline_in": 4,
+  "to_scorer": 4,
+  "decided_locally": 0,
+  "exempt_load_markers": 2,
+  "scorer_share_of_all": 0.4444,
+  "scorer_share_of_borderline": 1.0
+ },
+ "pins": {
+  "pin_share": 0.2,
+  "pin_cap_tokens": 12,
+  "tail_tokens": 8,
+  "pin_tokens_before": 45,
+  "pin_tokens_after": 6,
+  "pin_count": 5,
+  "demoted_count": 4,
+  "demoted_tokens": 39,
+  "demoted_ids": [
+   "s3",
+   "s2",
+   "s5",
+   "s0"
+  ],
+  "by_source": {
+   "prefilter_constraint": {
+    "pins": 1,
+    "pin_tokens": 9,
+    "demoted": 1,
+    "demoted_tokens": 9
+   },
+   "prefilter_error": {
+    "pins": 2,
+    "pin_tokens": 16,
+    "demoted": 1,
+    "demoted_tokens": 10
+   },
+   "heuristic": {
+    "pins": 2,
+    "pin_tokens": 20,
+    "demoted": 2,
+    "demoted_tokens": 20
+   }
+  }
+ },
+ "scores": {
+  "s0": [
+   0.9,
+   0.79
+  ],
+  "s1": [
+   0.9,
+   0.85
+  ],
+  "s2": [
+   0.4458,
+   0.79
+  ],
+  "s3": [
+   0.2845,
+   0.79
+  ],
+  "s4": [
+   0.4958,
+   0.1
+  ],
+  "s5": [
+   0.9,
+   0.79
+  ],
+  "s6": [
+   0.3595,
+   0.1
+  ],
+  "s7": [
+   1.0,
+   0.5
+  ],
+  "s8": [
+   1.0,
+   0.5
+  ]
+ }
+}

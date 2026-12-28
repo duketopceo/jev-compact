@@ -1,131 +1,9 @@
-// compact-core: Blood port of jev-compact retention core (slice 1).
-// Input: pre-scored spans JSON (file arg or stdin). Output: decisions JSON.
-// Semantics mirror src/jev_compact/compact.py as read 2026-12-26:
-// TAIL_KEEP=4, PIN_LOAD=0.8, W_REL=0.65, W_LOAD=0.35, TOMBSTONE_TOKENS=12.
-// No network, no keys: scoring/security stay in the Python shell.
+// compact-core: Blood port of jev-compact retention core.
+// Input: pre-scored spans JSON, or raw spans JSON with mode:"offline".
+// Output: decisions JSON. No network, no keys, no redaction.
 namespace compact_core
 
-pub enum BadInput {
-    Bad,
-}
-
-pub struct Span {
-    idx: u64,
-    id: str,
-    kind: str,
-    text: str,
-    tokens: u64,
-    rel: f64,
-    load: f64,
-    keep: bool = false,
-}
-
-fn char_count(s: str) -> u64 {
-    let n: u64 = 0
-    for c in s.chars() {
-        n = n + 1
-    }
-    n
-}
-
-fn est_tokens(s: str) -> u64 {
-    let n = char_count(s) / 4
-    if n < 1 { 1 } else { n }
-}
-
-fn clamp01(x: f64) -> f64 {
-    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
-}
-
-fn as_str(v: std.json.Value) -> str fails { BadInput } {
-    match v {
-        .Str { value } => value.clone(),
-        _ => fail .Bad,
-    }
-}
-
-fn as_f64(v: std.json.Value) -> f64 fails { BadInput } {
-    match v {
-        .Number { value } => std.num.parse_f64(value.text) ?? fail .Bad,
-        _ => fail .Bad,
-    }
-}
-
-fn as_u64(v: std.json.Value) -> u64 fails { BadInput } {
-    match v {
-        .Number { value } => {
-            let r: Option<u64> = try std.num.parse_u64(value.text)
-            r ?? fail .Bad
-        },
-        _ => fail .Bad,
-    }
-}
-
-fn field(v: std.json.Value, key: str) -> std.json.Value fails { BadInput } {
-    let r = try v.get(key)
-    if r.is_ok() { r.ok() ?? fail .Bad } else { fail .Bad }
-}
-
-fn opt_field(v: std.json.Value, key: str) -> Option<std.json.Value> {
-    let r = try v.get(key)
-    r.ok()
-}
-
-fn preview(text: str) -> str {
-    let stripped = text.trim()
-    if stripped.is_empty() {
-        return "(empty)"
-    }
-    let lines = stripped.lines()
-    let first = if lines.len() > 0 { lines[0].clone() } else { "(empty)" }
-    let out = ""
-    let n: u64 = 0
-    for c in first.chars() {
-        if n >= 80 {
-            break
-        }
-        std.text.push_scalar(mut out, c)
-        n = n + 1
-    }
-    out
-}
-
-fn id_num(id: str, fallback: u64) -> u64 {
-    if id.len() > 1 {
-        let rest = id[1..id.len()].clone()
-        let r: Option<u64> = try std.num.parse_u64(rest)
-        if r.is_some() { return r ?? fallback }
-    }
-    fallback
-}
-
-fn num_value(n: u64) -> std.json.Value {
-    std.json.Value.Number { value: std.json.Number { text: "${n}" } }
-}
-
-fn str_value(s: str) -> std.json.Value {
-    std.json.Value.Str { value: s.clone() }
-}
-
-fn str_list(items: Vec<str>) -> std.json.Value {
-    let vals: Vec<std.json.Value> = []
-    for s in items {
-        vals.push(str_value(s.clone()))
-    }
-    std.json.Value.List { items: vals.items }
-}
-
-fn pad3(n: u64) -> str {
-    if n < 10 {
-        "00${n}"
-    } else if n < 100 {
-        "0${n}"
-    } else {
-        "${n}"
-    }
-}
-
-fn run_range(spans: Vec<Span>, run: Vec<u64>) -> str {
+fn run_range(spans: Vec<support.Span>, run: Vec<u64>) -> str {
     if run.len() == 1 {
         spans[run[0]].id.clone()
     } else {
@@ -133,9 +11,9 @@ fn run_range(spans: Vec<Span>, run: Vec<u64>) -> str {
     }
 }
 
-fn make_receipt(spans: Vec<Span>, run: Vec<u64>) -> str {
+fn make_receipt(spans: Vec<support.Span>, run: Vec<u64>) -> str {
     let kinds: Vec<str> = []
-    for j in run {
+    for j in run.clone() {
         if !kinds.contains(spans[j].kind) {
             kinds.push(spans[j].kind.clone())
         }
@@ -144,76 +22,92 @@ fn make_receipt(spans: Vec<Span>, run: Vec<u64>) -> str {
     let first = "(empty)"
     for j in run {
         if !spans[j].text.trim().is_empty() {
-            first = preview(spans[j].text)
+            first = support.preview(spans[j].text.clone())
             break
         }
     }
-    "[[${run_range(spans, run)} tombstoned · ${run.len()} span(s) · ${std.text.join(kinds, ",")} · begins: ${first}]]"
+    "[[${run_range(spans, run.clone())} tombstoned · ${run.clone().len()} span(s) · ${std.text.join(kinds, ",")} · begins: ${first}]]"
 }
 
-fn tombstone_obj(spans: Vec<Span>, run: Vec<u64>, receipt: str) -> std.json.Value {
+fn tombstone_obj(spans: Vec<support.Span>, run: Vec<u64>, receipt: str) -> std.json.Value {
     let o = std.json.object()
-    o.push("range", str_value(run_range(spans, run)))
-    o.push("receipt", str_value(receipt))
+    o.push("range", support.str_value(run_range(spans, run)))
+    o.push("receipt", support.str_value(receipt))
     o.finish()
 }
 
-pub fn run(input: str) -> str fails { BadInput, std.json.Bad } {
-    let root = std.json.decode<std.json.Value>(input)?
-    let budget = as_u64(field(root, "budget_tokens")?)?
-    let tail_keep = match opt_field(root, "tail_keep") {
-        .Some(v) => as_u64(v)?,
-        .None => 4,
+fn run_prescore(root: std.json.Value)
+        -> std.json.Value fails { support.BadInput } {
+    let budget = support.as_u64(support.field(root.clone(), "budget_tokens")?)?
+    let tail_keep = match support.opt_field(root.clone(), "tail_keep") {
+        .Some(v) => support.as_u64(v)?,
+        .None => 4u64,
     }
-    let highlight = match opt_field(root, "highlight_text") {
-        .Some(v) => as_str(v)?,
-        .None => "",
+    let highlight = match support.opt_field(root.clone(), "highlight_text") {
+        .Some(v) => support.as_str(v)?,
+        .None => "".clone(),
     }
-    let spans_v = field(root, "spans")?
-    let spans: Vec<Span> = []
+    let spans_v = support.field(root, "spans")?
+    let spans: Vec<support.Span> = []
     match spans_v {
         .List { items } => {
             for i in 0..items.len() {
                 let sv = items[i].clone()
-                let text = match opt_field(sv.clone(), "text") {
-                    .Some(v) => as_str(v)?,
-                    .None => "",
+                let text = match support.opt_field(sv.clone(), "text") {
+                    .Some(v) => support.as_str(v)?,
+                    .None => "".clone(),
                 }
-                let tokens = match opt_field(sv.clone(), "token_est") {
-                    .Some(v) => as_u64(v)?,
-                    .None => est_tokens(text),
+                let tokens = match support.opt_field(sv.clone(), "token_est") {
+                    .Some(v) => support.as_u64(v)?,
+                    .None => support.est_tokens(text.clone()),
                 }
-                spans.push(Span {
-                    idx: i,
-                    id: as_str(field(sv.clone(), "id")?)?,
-                    kind: match opt_field(sv.clone(), "kind") {
-                        .Some(v) => as_str(v)?,
-                        .None => "other",
+                let rel = support.clamp01(
+                    support.as_f64(support.field(sv.clone(), "relevance")?)?)
+                let load = support.clamp01(
+                    support.as_f64(support.field(sv.clone(), "load_bearing")?)?)
+                let sp = support.new_span(
+                    i,
+                    support.as_str(support.field(sv.clone(), "id")?)?,
+                    match support.opt_field(sv.clone(), "kind") {
+                        .Some(v) => support.as_str(v)?,
+                        .None => "other".clone(),
                     },
-                    text: text,
-                    tokens: tokens,
-                    rel: clamp01(as_f64(field(sv.clone(), "relevance")?)?),
-                    load: clamp01(as_f64(field(sv, "load_bearing")?)?),
-                    keep: false,
-                })
+                    text,
+                    tokens,
+                    i)
+                sp.rel = rel
+                sp.load = load
+                spans.push(sp)
             }
         },
-        _ => fail .Bad,
+        _ => fail support.BadInput.Bad,
     }
+    compact_scored(spans, budget, tail_keep, highlight, .None, .None, .None, .None)
+}
 
+pub fn compact_scored(spans_in: Vec<support.Span>, budget: u64, tail_keep: u64,
+                      highlight: str, prefilter_stats: Option<std.json.Value>,
+                      narrowing_stats: Option<std.json.Value>,
+                      pins_stats: Option<std.json.Value>,
+                      scores: Option<std.json.Value>) -> std.json.Value {
+    let spans = spans_in
     let n = spans.len()
     let tokens_before: u64 = 0
-    for sp in spans {
+    for sp in spans.clone() {
         tokens_before = tokens_before + sp.tokens
     }
     let tail_start = if tail_keep >= n { 0 } else { n - tail_keep }
-    let header_tokens = est_tokens(highlight)
+    let header_tokens = support.est_tokens(highlight.clone())
     let tail_cost: u64 = header_tokens
     for i in tail_start..n {
         spans[i].keep = true
         tail_cost = tail_cost + spans[i].tokens
     }
-    let remaining: i64 = if budget > tail_cost { (budget - tail_cost).to_i64() } else { 0 }
+    let remaining: i64 = if budget > 0 && budget > tail_cost {
+        (budget - tail_cost).to_i64()
+    } else {
+        0
+    }
 
     let head: Vec<u64> = []
     for i in 0..tail_start {
@@ -255,9 +149,9 @@ pub fn run(input: str) -> str fails { BadInput, std.json.Bad } {
         let sp = spans[i].clone()
         if sp.keep && !sp.text.trim().is_empty() {
             if run.len() > 0 {
-                let receipt = make_receipt(spans, run)
+                let receipt = make_receipt(spans.clone(), run.clone())
                 body.push(receipt.clone())
-                tombstones.push(tombstone_obj(spans, run, receipt))
+                tombstones.push(tombstone_obj(spans.clone(), run.clone(), receipt))
                 for j in run {
                     dropped_ids.push(spans[j].id.clone())
                 }
@@ -272,9 +166,9 @@ pub fn run(input: str) -> str fails { BadInput, std.json.Bad } {
         }
     }
     if run.len() > 0 {
-        let receipt = make_receipt(spans, run)
+        let receipt = make_receipt(spans.clone(), run.clone())
         body.push(receipt.clone())
-        tombstones.push(tombstone_obj(spans, run, receipt))
+        tombstones.push(tombstone_obj(spans.clone(), run.clone(), receipt))
         for j in run {
             dropped_ids.push(spans[j].id.clone())
         }
@@ -289,8 +183,8 @@ pub fn run(input: str) -> str fails { BadInput, std.json.Bad } {
         }
     }
     kept.sort_by { a, b =>
-        let na = id_num(spans[a].id, a)
-        let nb = id_num(spans[b].id, b)
+        let na = support.id_num(spans[a].id.clone(), a)
+        let nb = support.id_num(spans[b].id.clone(), b)
         if na < nb {
             std.Ordering.Less
         } else if na > nb {
@@ -307,8 +201,9 @@ pub fn run(input: str) -> str fails { BadInput, std.json.Bad } {
     let decisions: Vec<std.json.Value> = []
     for i in 0..n {
         let o = std.json.object()
-        o.push("id", str_value(spans[i].id.clone()))
-        o.push("decision", str_value(if spans[i].keep { "keep" } else { "tombstone" }))
+        o.push("id", support.str_value(spans[i].id.clone()))
+        o.push("decision", support.str_value(
+            if spans[i].keep { "keep" } else { "tombstone" }))
         decisions.push(o.finish())
     }
 
@@ -317,24 +212,58 @@ pub fn run(input: str) -> str fails { BadInput, std.json.Bad } {
 
     let denom = if tokens_before < 1 { 1 } else { tokens_before }
     let milli = (tokens_after * 1000 + denom / 2) / denom
-    let ratio_text = "${milli / 1000}.${pad3(milli % 1000)}"
+    let ratio_text = "${milli / 1000}.${support.pad3(milli % 1000)}"
 
     let stats = std.json.object()
-    stats.push("spans", num_value(n))
-    stats.push("kept", num_value(kept_ids.len()))
-    stats.push("tombstone_runs", num_value(tombstones.len()))
-    stats.push("ratio", std.json.Value.Number { value: std.json.Number { text: ratio_text } })
+    stats.push("spans", support.num_value(n))
+    stats.push("kept", support.num_value(kept_ids.len()))
+    stats.push("tombstone_runs", support.num_value(tombstones.len()))
+    stats.push("ratio", std.json.Value.Number {
+        value: std.json.Number { text: ratio_text } })
 
     let out = std.json.object()
-    out.push("kept_ids", str_list(kept_ids))
-    out.push("dropped_ids", str_list(dropped_ids))
+    out.push("kept_ids", support.str_list(kept_ids))
+    out.push("dropped_ids", support.str_list(dropped_ids))
     out.push("tombstones", std.json.Value.List { items: tombstones.items })
     out.push("decisions", std.json.Value.List { items: decisions.items })
-    out.push("tokens_before", num_value(tokens_before))
-    out.push("tokens_after", num_value(tokens_after))
+    out.push("tokens_before", support.num_value(tokens_before))
+    out.push("tokens_after", support.num_value(tokens_after))
     out.push("stats", stats.finish())
-    out.push("text", str_value(text))
-    std.text.show(out.finish())
+    out.push("text", support.str_value(text))
+    match prefilter_stats {
+        .Some(v) => out.push("prefilter", v),
+        .None => {},
+    }
+    match narrowing_stats {
+        .Some(v) => out.push("narrowing", v),
+        .None => {},
+    }
+    match pins_stats {
+        .Some(v) => out.push("pins", v),
+        .None => {},
+    }
+    match scores {
+        .Some(v) => out.push("scores", v),
+        .None => {},
+    }
+    out.finish()
+}
+
+pub fn run(input: str) -> str fails { support.BadInput, std.json.Bad } {
+    let root = std.json.decode<std.json.Value>(input)?
+    let offline_mode = match support.opt_field(root.clone(), "mode") {
+        .Some(v) => {
+            let m = support.as_str(v)?
+            m == "offline"
+        },
+        .None => false,
+    }
+    let value = if offline_mode {
+        offline.run_offline(root)?
+    } else {
+        run_prescore(root)?
+    }
+    std.text.show(value)
 }
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } {
@@ -353,7 +282,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } {
             std.sys.Stdio.write_out("\n")?
             0
         } catch {
-            BadInput.Bad => {
+            support.BadInput.Bad => {
                 std.sys.Stdio.eprintln("{\"error\": \"bad input\"}")
                 1
             },
@@ -379,4 +308,15 @@ test "pin survives tight budget" {
     let out = r ?? ""
     assert out.contains("\"kept_ids\":[\"s0\"]")
     assert out.contains("tombstoned")
+}
+
+test "offline mode runs raw spans and reports stages" {
+    let r: Option<str> = try run("{\"mode\":\"offline\",\"budget_tokens\":10,\"tail_keep\":1,\"highlight_text\":\"parser\",\"spans\":[{\"id\":\"a\",\"kind\":\"user_turn\",\"text\":\"Never drop parser constraint\"},{\"id\":\"b\",\"kind\":\"assistant_text\",\"text\":\"ordinary parser notes\"},{\"id\":\"c\",\"kind\":\"assistant_text\",\"text\":\"tail\"}]}")
+    assert r.is_some()
+    let out = r ?? ""
+    assert out.contains("\"prefilter\"")
+    assert out.contains("\"narrowing\"")
+    assert out.contains("\"pins\"")
+    assert out.contains("\"scores\"")
+    assert out.contains("\"kept_ids\":[\"s0\",\"s2\"]")
 }

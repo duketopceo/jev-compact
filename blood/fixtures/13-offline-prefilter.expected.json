@@ -1,0 +1,158 @@
+{
+ "kept_ids": [
+  "s0",
+  "s1",
+  "s2",
+  "s3",
+  "s4",
+  "s5",
+  "s6",
+  "s7",
+  "s8",
+  "s9",
+  "s10"
+ ],
+ "dropped_ids": [],
+ "tombstones": [],
+ "decisions": [
+  {
+   "id": "s0",
+   "decision": "keep"
+  },
+  {
+   "id": "s1",
+   "decision": "keep"
+  },
+  {
+   "id": "s2",
+   "decision": "keep"
+  },
+  {
+   "id": "s3",
+   "decision": "keep"
+  },
+  {
+   "id": "s4",
+   "decision": "keep"
+  },
+  {
+   "id": "s5",
+   "decision": "keep"
+  },
+  {
+   "id": "s6",
+   "decision": "keep"
+  },
+  {
+   "id": "s7",
+   "decision": "keep"
+  },
+  {
+   "id": "s8",
+   "decision": "keep"
+  },
+  {
+   "id": "s9",
+   "decision": "keep"
+  },
+  {
+   "id": "s10",
+   "decision": "keep"
+  }
+ ],
+ "tokens_before": 107,
+ "tokens_after": 117,
+ "stats": {
+  "spans": 11,
+  "kept": 11,
+  "tombstone_runs": 0,
+  "ratio": 1.093
+ },
+ "text": "CURRENT WORK: fix parser error in src/parse.py\n========================================\n[s0 · tool]\nboot ok\nheartbeat ok (x4)\nloaded module auth\nready\n\n[s1 · assistant_text]\nI will inspect the parser in src/parse.py now.\n\n[s2 · assistant_text]\nI will inspect the parser in src/parse.py now.\n\n[s3 · user_turn]\nNever use the staging database for tests; remember that constraint.\n\n[s4 · tool]\nERROR: parser crashed while reading input\n\n[s5 · assistant_text]\nThat error was resolved after a clean retry.\n\n[s6 · tool]\nERROR: old issue in legacy input\n\n[s8 · assistant_text]\nContinuing with parser cleanup and validation.\n\n[s9 · user_turn]\nPlease keep going and report the result.\n\n[s10 · assistant_text]\nFinal parser check passed.",
+ "prefilter": {
+  "keep": 5,
+  "drop": 2,
+  "borderline": 4,
+  "total": 11,
+  "borderline_share": 0.3636
+ },
+ "narrowing": {
+  "borderline_in": 4,
+  "to_scorer": 1,
+  "decided_locally": 3,
+  "exempt_load_markers": 2,
+  "scorer_share_of_all": 0.0909,
+  "scorer_share_of_borderline": 0.25
+ },
+ "pins": {
+  "pin_share": 0.6,
+  "pin_cap_tokens": 128,
+  "tail_tokens": 28,
+  "pin_tokens_before": 24,
+  "pin_tokens_after": 24,
+  "pin_count": 2,
+  "demoted_count": 0,
+  "demoted_tokens": 0,
+  "demoted_ids": [],
+  "by_source": {
+   "prefilter_constraint": {
+    "pins": 1,
+    "pin_tokens": 16,
+    "demoted": 0,
+    "demoted_tokens": 0
+   },
+   "prefilter_error": {
+    "pins": 1,
+    "pin_tokens": 8,
+    "demoted": 0,
+    "demoted_tokens": 0
+   }
+  }
+ },
+ "scores": {
+  "s0": [
+   0.05,
+   0.05
+  ],
+  "s1": [
+   0.0,
+   0.0
+  ],
+  "s2": [
+   0.95,
+   0.15
+  ],
+  "s3": [
+   0.9,
+   0.95
+  ],
+  "s4": [
+   0.656,
+   0.35
+  ],
+  "s5": [
+   0.6804,
+   0.5
+  ],
+  "s6": [
+   0.9,
+   0.85
+  ],
+  "s7": [
+   0.0,
+   0.0
+  ],
+  "s8": [
+   1.0,
+   0.5
+  ],
+  "s9": [
+   1.0,
+   0.5
+  ],
+  "s10": [
+   1.0,
+   0.5
+  ]
+ }
+}
