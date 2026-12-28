@@ -6,13 +6,17 @@ module. The old legacy CLI in cli.py is no longer exposed.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import sqlite3
 import sys
 from pathlib import Path
 from typing import Any
 
-from . import __version__, highlight as legacy_highlight, spans as legacy_spans
+from . import __version__, auth as runtime_auth
+from . import highlight as legacy_highlight, spans as legacy_spans
+from . import setup as harness_setup
 from . import store as legacy_store, transcript as legacy_transcript
 
 try:
@@ -84,6 +88,15 @@ def _config_int(cfg: dict[str, Any], key: str) -> int | None:
     return value
 
 
+def _config_bool(cfg: dict[str, Any], key: str, default: bool) -> bool:
+    value = cfg.get(key)
+    if value is None:
+        return default
+    if not isinstance(value, bool):
+        raise CliError(f"config {key} must be a boolean")
+    return value
+
+
 def _config_str(cfg: dict[str, Any], key: str) -> str | None:
     if key not in cfg or cfg[key] is None:
         return None
@@ -93,15 +106,7 @@ def _config_str(cfg: dict[str, Any], key: str) -> str | None:
     return value
 
 
-def _to_shell_spans(path: Path) -> tuple[list[ShellSpan], str]:
-    if not path.is_file():
-        raise CliError(f"transcript not found: {path}")
-    try:
-        events = legacy_transcript.load(path)
-    except (OSError, ValueError) as exc:
-        raise CliError(f"cannot read transcript {path}: {exc}") from exc
-    if not events:
-        raise CliError(f"no events parsed from {path}")
+def _events_to_shell_spans(events: list[dict[str, Any]]) -> tuple[list[ShellSpan], str]:
     legacy = legacy_spans.segment(events)
     highlight = legacy_highlight.extract(legacy)
     spans = [
@@ -117,6 +122,48 @@ def _to_shell_spans(path: Path) -> tuple[list[ShellSpan], str]:
     return spans, highlight.text
 
 
+def _read_stdin_events() -> tuple[list[dict[str, Any]], str]:
+    text = sys.stdin.read()
+    stripped = text.lstrip()
+    records: list[Any] = []
+    try:
+        if stripped.startswith("["):
+            parsed = json.loads(text)
+            if not isinstance(parsed, list):
+                raise CliError("stdin JSON must be an array or NDJSON")
+            records = parsed
+        else:
+            for line in text.splitlines():
+                if line.strip():
+                    records.append(json.loads(line))
+    except json.JSONDecodeError as exc:
+        raise CliError(f"invalid stdin JSON: {exc}") from exc
+    events = [e for e in legacy_transcript.iter_generic(records)
+              if e["text"].strip()]
+    if not events:
+        raise CliError("no events parsed from stdin")
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+    return events, f"stdin-{digest}"
+
+
+def _to_shell_spans(path: Path | None,
+                    use_stdin: bool = False) -> tuple[list[ShellSpan], str, str]:
+    if use_stdin:
+        events, session_id = _read_stdin_events()
+    else:
+        if path is None or not path.is_file():
+            raise CliError(f"transcript not found: {path}")
+        try:
+            events = legacy_transcript.load(path)
+        except (OSError, ValueError) as exc:
+            raise CliError(f"cannot read transcript {path}: {exc}") from exc
+        if not events:
+            raise CliError(f"no events parsed from {path}")
+        session_id = legacy_store.session_id_for(path)
+    spans, highlight_text = _events_to_shell_spans(events)
+    return spans, highlight_text, session_id
+
+
 def _build_scorer(args: argparse.Namespace, cfg: dict[str, Any]):
     if args.scorer == "heuristic":
         return HeuristicScorer()
@@ -125,8 +172,10 @@ def _build_scorer(args: argparse.Namespace, cfg: dict[str, Any]):
         return HeuristicScorer()
     if live is not True and live is not None:
         raise CliError("config live_scoring must be a boolean")
-    if not os.environ.get("OPENROUTER_API_KEY"):
+    key = runtime_auth.openrouter_key()
+    if not key:
         return HeuristicScorer()
+    os.environ["OPENROUTER_API_KEY"] = key
     return default_scorer(
         primary=_config_str(cfg, "model_primary"),
         fallback=_config_str(cfg, "model_fallback"),
@@ -136,7 +185,8 @@ def _build_scorer(args: argparse.Namespace, cfg: dict[str, Any]):
 
 def _compact(args: argparse.Namespace) -> int:
     cfg = _load_config()
-    spans, highlight_text = _to_shell_spans(args.transcript)
+    spans, highlight_text, session_id = _to_shell_spans(
+        args.transcript, use_stdin=args.stdin)
     scorer = _build_scorer(args, cfg)
     cache_path = args.cache or (args.store.parent / "score-cache.json")
 
@@ -160,7 +210,6 @@ def _compact(args: argparse.Namespace) -> int:
 
     store = TombstoneStore(args.store, project=args.project, allow_write=True)
     try:
-        session_id = legacy_store.session_id_for(args.transcript)
         report = run_pipeline_spans(
             spans,
             highlight_text=highlight_text or HIGHLIGHT,
@@ -174,6 +223,7 @@ def _compact(args: argparse.Namespace) -> int:
             session_id=session_id,
             pin_share=pin_share,
             include_text=True,
+            harness=args.harness,
         )
     finally:
         store.close()
@@ -182,7 +232,17 @@ def _compact(args: argparse.Namespace) -> int:
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text + "\n", encoding="utf-8")
-    if args.json:
+    if args.hook:
+        print(json.dumps({
+            "summary": text,
+            "tokens_before": report["tokens_before"],
+            "tokens_after": report["tokens_after"],
+            "kept": report["kept"],
+            "tombstoned": report["tombstoned"],
+            "backend": report["backend"],
+            "receipts": len(report.get("store_map") or {}),
+        }, separators=(",", ":")))
+    elif args.json:
         print(json.dumps(report, indent=2))
     elif not args.out:
         print(text)
@@ -196,8 +256,10 @@ def _compact(args: argparse.Namespace) -> int:
         "ratio": report["ratio"],
         "backend": report["backend"],
         "store": str(args.store),
+        "harness": args.harness,
     }
-    print("keep-receipts: " + json.dumps(summary), file=sys.stderr)
+    if not args.hook:
+        print("keep-receipts: " + json.dumps(summary), file=sys.stderr)
     return 0
 
 
@@ -228,7 +290,8 @@ def _list(args: argparse.Namespace) -> int:
     store = TombstoneStore(args.store, project=args.project)
     try:
         result = store.list(limit=args.limit, offset=args.offset,
-                            session_id=args.session)
+                            session_id=args.session, harness=args.harness,
+                            project=args.project)
     finally:
         store.close()
     if args.json:
@@ -244,8 +307,15 @@ def _search(args: argparse.Namespace) -> int:
 
     store = TombstoneStore(args.store, project=args.project)
     try:
-        result = store.search(args.query, limit=args.limit,
-                              session_id=args.session, snippet_chars=args.snippet_chars)
+        if args.all_projects and not _config_bool(
+                _load_config(), "cross_project_search", False):
+            raise CliError(
+                "cross-project search is disabled; set "
+                "cross_project_search=true in config to opt in")
+        result = store.search(
+            args.query, limit=args.limit, session_id=args.session,
+            snippet_chars=args.snippet_chars, harness=args.harness,
+            project=args.project, all_projects=args.all_projects)
     finally:
         store.close()
     if args.json:
@@ -259,6 +329,87 @@ def _search(args: argparse.Namespace) -> int:
     return 0
 
 
+def _setup(args: argparse.Namespace) -> int:
+    home = Path.home()
+    env = dict(os.environ)
+    try:
+        if args.apply and not args.dry_run:
+            changes = harness_setup.apply(
+                home, env, all_supported=args.all,
+                names=args.harness, package=args.package)
+        else:
+            changes = harness_setup.plan(
+                home, env, all_supported=args.all,
+                names=args.harness, package=args.package)
+    except harness_setup.SetupError as exc:
+        raise CliError(str(exc)) from exc
+    for change in changes:
+        print(f"{change['harness']}: {change['action']} {change['package']} "
+              f"-> {change['config']}")
+    if not args.apply or args.dry_run:
+        print("dry run; pass --apply to make these changes")
+    return 0
+
+
+def _store_health(path: Path, project: str) -> tuple[bool, str]:
+    if not path.exists():
+        return True, f"{path} (not created yet)"
+    from mcp_restore.store import TombstoneStore
+
+    try:
+        store = TombstoneStore(path, project=project)
+        try:
+            count = store.stats()["tombstones"]
+        finally:
+            store.close()
+    except (OSError, sqlite3.DatabaseError, ValueError):
+        return False, f"{path} unreadable"
+    return True, f"{path} ({count} receipts)"
+
+
+def _doctor(args: argparse.Namespace) -> int:
+    checks = harness_setup.doctor(
+        Path.home(), dict(os.environ), runtime_auth.auth_source,
+        lambda: _store_health(args.store, args.project))
+    if args.json:
+        print(json.dumps(checks, indent=2))
+    else:
+        for check in checks:
+            mark = "ok" if check["ok"] else "fail"
+            print(f"{mark}\t{check['name']}\t{check['detail']}")
+    return 0 if all(check["ok"] for check in checks) else 1
+
+
+def _status(args: argparse.Namespace) -> int:
+    from mcp_restore.store import TombstoneStore
+
+    store = TombstoneStore(args.store, project=args.project)
+    try:
+        payload = harness_setup.status(Path.home(), store)
+    finally:
+        store.close()
+    if args.json:
+        print(json.dumps(payload, indent=2))
+    else:
+        stats = payload["store"]
+        print(f"store\t{stats['project']}\t{stats['tombstones']} receipts")
+        for name, count in sorted(stats.get("by_harness", {}).items()):
+            print(f"receipts\t{name}\t{count}")
+        for name in sorted(payload["harnesses"]):
+            print(f"harness\t{name}\tinstalled")
+    return 0
+
+
+def _uninstall(args: argparse.Namespace) -> int:
+    try:
+        result = harness_setup.uninstall(
+            Path.home(), args.harness, dry_run=args.dry_run)
+    except harness_setup.SetupError as exc:
+        raise CliError(str(exc)) from exc
+    print(f"{args.harness}: {result}")
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="keep-receipts",
@@ -268,7 +419,10 @@ def _parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     c = sub.add_parser("compact", help="compact a transcript into kept spans and receipts")
-    c.add_argument("--transcript", type=Path, required=True)
+    source = c.add_mutually_exclusive_group(required=True)
+    source.add_argument("--transcript", type=Path)
+    source.add_argument("--stdin", action="store_true",
+                        help="read generic NDJSON messages from stdin")
     c.add_argument("--budget", type=int, default=None, help="absolute output token budget")
     c.add_argument("--budget-ratio", type=float, default=None,
                    help="output budget as a share of input tokens (default 0.25)")
@@ -281,6 +435,10 @@ def _parser() -> argparse.ArgumentParser:
     c.add_argument("--core", default=None, help="path to Blood compact-core binary")
     c.add_argument("--out", type=Path, default=None)
     c.add_argument("--json", action="store_true")
+    c.add_argument("--hook", action="store_true",
+                   help="print compact JSON for harness hooks")
+    c.add_argument("--harness", default="unknown",
+                   help="source harness recorded with receipts")
     c.set_defaults(func=_compact)
 
     r = sub.add_parser("restore", help="restore tombstone text by receipt id")
@@ -296,6 +454,7 @@ def _parser() -> argparse.ArgumentParser:
     ls.add_argument("--store", type=Path, default=_default_store())
     ls.add_argument("--project", default="default")
     ls.add_argument("--session", default=None)
+    ls.add_argument("--harness", default=None)
     ls.add_argument("--limit", type=int, default=20)
     ls.add_argument("--offset", type=int, default=0)
     ls.add_argument("--json", action="store_true")
@@ -306,10 +465,39 @@ def _parser() -> argparse.ArgumentParser:
     se.add_argument("--store", type=Path, default=_default_store())
     se.add_argument("--project", default="default")
     se.add_argument("--session", default=None)
+    se.add_argument("--harness", default=None)
+    se.add_argument("--all-projects", action="store_true",
+                    help="opt-in cross-project search (requires config)")
     se.add_argument("--limit", type=int, default=10)
     se.add_argument("--snippet-chars", type=int, default=200)
     se.add_argument("--json", action="store_true")
     se.set_defaults(func=_search)
+
+    su = sub.add_parser("setup", help="detect and register supported harnesses")
+    su.add_argument("--all", action="store_true")
+    su.add_argument("--harness", action="append", choices=harness_setup.SUPPORTED)
+    su.add_argument("--package", default=harness_setup.DEFAULT_PACKAGE)
+    su.add_argument("--dry-run", action="store_true")
+    su.add_argument("--apply", action="store_true",
+                    help="write the displayed changes")
+    su.set_defaults(func=_setup)
+
+    dr = sub.add_parser("doctor", help="check runtime, store, auth, and harnesses")
+    dr.add_argument("--store", type=Path, default=_default_store())
+    dr.add_argument("--project", default="default")
+    dr.add_argument("--json", action="store_true")
+    dr.set_defaults(func=_doctor)
+
+    st = sub.add_parser("status", help="show install and store status")
+    st.add_argument("--store", type=Path, default=_default_store())
+    st.add_argument("--project", default="default")
+    st.add_argument("--json", action="store_true")
+    st.set_defaults(func=_status)
+
+    un = sub.add_parser("uninstall", help="remove Keep Receipts from one harness")
+    un.add_argument("--harness", required=True, choices=harness_setup.SUPPORTED)
+    un.add_argument("--dry-run", action="store_true")
+    un.set_defaults(func=_uninstall)
 
     sub.add_parser("mcp", help="serve tombstone restore over MCP (mcp serve --store PATH)")
     return ap

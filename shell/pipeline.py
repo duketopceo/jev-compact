@@ -155,7 +155,8 @@ HIGHLIGHT = ("CURRENT WORK:\nIntent: fix the parser tokeniser error in "
              "src/parse.py; never use the staging database.")
 
 
-def store_tombstones(spans, decisions, store, session_id="default"):
+def store_tombstones(spans, decisions, store, session_id="default",
+                     harness="unknown"):
     """Store tombstoned spans in one batch transaction.
 
     Uses the pre-collapse original text so verbatim restore is exact.
@@ -191,7 +192,8 @@ def store_tombstones(spans, decisions, store, session_id="default"):
         items.append(dict(verbatim=verbatim, summary=summary or "span",
                           kind=s.kind, session_id=session_id,
                           sensitivity=sens_map.get(s.sensitivity,
-                                                   "internal")))
+                                                   "internal"),
+                          harness=harness))
         ids.append(s.id)
     receipts = store.store_many(items) if items else []
     return {sid: r["id"] for sid, r in zip(ids, receipts)}
@@ -218,7 +220,7 @@ def run_pipeline_spans(spans, highlight_text=HIGHLIGHT,
                        cache=None, core_path=DEFAULT_CORE, tail_keep=4,
                        narrow_share=0.15, legacy=False, store=None,
                        session_id="default", pin_share=0.60,
-                       include_text=False):
+                       include_text=False, harness="unknown"):
     """Adapter entry point: list[Span] in transcript order -> report.
 
     Fixed path (2026-12-26 corpus): split giant spans -> prefilter ->
@@ -315,7 +317,8 @@ def run_pipeline_spans(spans, highlight_text=HIGHLIGHT,
     store_map = None
     if store is not None:
         t0 = time.perf_counter()
-        store_map = store_tombstones(spans, decisions, store, session_id)
+        store_map = store_tombstones(spans, decisions, store, session_id,
+                                     harness=harness)
         timings["store_ms"] = (time.perf_counter() - t0) * 1000
 
     model_scores = score_stats.pop("model_scores", {})

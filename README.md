@@ -21,7 +21,8 @@ package (`jev_compact`) and legacy `JEV_*` env vars still work.
   `perplexity/pplx-decider-v1.3:free` fallback; aliases include liquid and
   gemini. Heuristic scorer works offline with no key.
 - Tombstone restore store + MCP server (`mcp_restore/`) and `keep-receipts`
-  subcommands (`compact`, `restore`, `list`, `search`, `mcp`).
+  subcommands (`compact`, `restore`, `list`, `search`, `mcp`, `setup`,
+  `doctor`, `status`, `uninstall`).
 - Harness adapters (`adapters/`) and a staged Claude Code plugin draft
   (`claude-plugin/`, augment tier, requires the installed CLI).
 
@@ -64,7 +65,7 @@ python -m pytest -q                  # all suites
 ```
 
 Default store: `~/.local/state/keep-receipts/tombstones.db` (override with
-`--store` or `KEEP_RECEIPTS_STATE_DIR`). The store and its parent directory
+`--store` or `KEEP_RECEIPTS_STATE_DIR`). MCP `serve` uses the same default. The store and its parent directory
 are created with owner-only permissions. `compact` uses the heuristic when
 `OPENROUTER_API_KEY` is unset or config sets `live_scoring: false`; pass
 `--scorer heuristic` to force offline scoring.
@@ -76,6 +77,22 @@ Config: `~/.config/keep-receipts/config.json` (legacy
 Scorer also honors `KEEP_RECEIPTS_MODEL_PRIMARY`,
 `KEEP_RECEIPTS_MODEL_FALLBACK`, `KEEP_RECEIPTS_CONCURRENCY`, legacy `JEV_*`
 names, and `OPENROUTER_API_KEY`.
+
+## Harness install (Pi and OpenCode V2)
+
+Pi is first, OpenCode V2 is second. Preview and apply global setup:
+
+```bash
+keep-receipts setup --all --dry-run
+keep-receipts setup --all --apply
+keep-receipts doctor
+```
+
+Setup writes only detected harnesses and only entries it owns. It is idempotent
+and leaves unselected harnesses untouched. `keep-receipts uninstall --harness
+pi` removes only the owned package entry. See
+[`docs/keep-receipts/install.md`](docs/keep-receipts/install.md) for auth,
+override, fail-open, and agent-guided setup details.
 
 ## Security and known behaviors
 
@@ -99,6 +116,7 @@ names, and `OPENROUTER_API_KEY`.
 - `blood/README.md` — Blood core build and parity boundary
 - `mcp_restore/README.md` — restore store and MCP server
 - `claude-plugin/README.md` — staged augment-tier Claude Code plugin
+- `docs/keep-receipts/install.md` — Pi and OpenCode V2 setup, auth, and removal
 - `docs/design.md` — current architecture notes
 - `onboarding/SKILL.md` — local setup/tuning agent skill
 - `packaging/README.md` — mise install contract (no release yet)

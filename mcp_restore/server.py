@@ -20,6 +20,7 @@ READ_TOOLS = [
          "query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 50},
          "project": {"type": "string"}, "session_id": {"type": "string"},
          "kinds": {"type": "array", "items": {"type": "string"}},
+         "harness": {"type": "string"},
          "snippet_chars": {"type": "integer", "minimum": 0, "maximum": 500}},
          "required": ["query"]}},
     {"name": "tombstone_restore",
@@ -38,6 +39,7 @@ READ_TOOLS = [
          "limit": {"type": "integer", "minimum": 1, "maximum": 100},
          "offset": {"type": "integer", "minimum": 0},
          "project": {"type": "string"}, "session_id": {"type": "string"},
+         "harness": {"type": "string"},
          "kinds": {"type": "array", "items": {"type": "string"}}}}},
     {"name": "tombstone_stats",
      "description": "Counts, token totals, and verbatim byte totals. No content, no paths.",
@@ -51,7 +53,8 @@ WRITE_TOOLS = [
          "kind": {"type": "string"}, "session_id": {"type": "string"},
          "project": {"type": "string"},
          "sensitivity": {"type": "string", "enum": ["public", "internal", "sensitive", "secret"]},
-         "superseded_by": {"type": ["string", "null"]}},
+         "superseded_by": {"type": ["string", "null"]},
+         "harness": {"type": "string"}},
          "required": ["verbatim", "summary"]}},
     {"name": "tombstone_forget",
      "description": "Permanently delete one tombstone. Requires confirm=true. Only available with --allow-write. There is no forget-all.",
@@ -74,7 +77,8 @@ class RestoreServer:
         if name == "tombstone_search":
             return s.search(args.get("query", ""), args.get("limit", 10),
                             args.get("project"), args.get("session_id"),
-                            args.get("kinds"), args.get("snippet_chars", 200))
+                            args.get("kinds"), args.get("snippet_chars", 200),
+                            harness=args.get("harness"))
         if name == "tombstone_restore":
             return s.restore(args.get("ids"), args.get("max_tokens", 4000),
                              args.get("offset", 0))
@@ -83,7 +87,7 @@ class RestoreServer:
         if name == "tombstone_list":
             return s.list(args.get("limit", 20), args.get("offset", 0),
                           args.get("project"), args.get("session_id"),
-                          args.get("kinds"))
+                          args.get("kinds"), harness=args.get("harness"))
         if name == "tombstone_stats":
             return s.stats(args.get("project"))
         if name in ("tombstone_store", "tombstone_forget"):
@@ -96,7 +100,8 @@ class RestoreServer:
                     session_id=args.get("session_id", "default"),
                     project=args.get("project"),
                     sensitivity=args.get("sensitivity", "internal"),
-                    superseded_by=args.get("superseded_by"))
+                    superseded_by=args.get("superseded_by"),
+                    harness=args.get("harness", "unknown"))
             return s.forget(args.get("id", ""), confirm=args.get("confirm") is True)
         raise StoreError(f"unknown tool: {name}")
 

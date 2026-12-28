@@ -14,13 +14,18 @@ Fidelity tiers, honestly labeled:
 Every harness except Aider supports MCP, so the restore server
 (`mcp_restore/`) is the portable floor everywhere.
 
+## Current build order
+
+Pi ships first, OpenCode V2 second. Shared runtime, local store, and MCP restore
+serve both. Claude Code, OpenCode V1, and other harnesses remain deferred.
+
 ## Roadmap order (fidelity x effort x Luke's actual usage)
 
 | # | Harness | Tier | Hook surface | Transcript | Install | Effort |
 |---|---------|------|--------------|------------|---------|--------|
 | 1 | Claude Code | Replacement (mods) + Augment (hooks, staged) | Mod `session.compact` middleware; hooks `PreCompact`/`PostCompact`/`SessionStart(compact)` | JSONL `~/.claude/projects/<slug>/<id>.jsonl` | Plugin marketplace, `--plugin-dir` | Hooks done (draft); mods: medium, type shape in `mods/types/claude-code.d.ts` unverified, org-guard caveat |
-| 2 | OpenCode | Replacement (V2), Augment (V1) | V2 `ctx.session.hook("compaction")`, set `event.result` to skip model call; V1 `experimental.session.compacting` edits prompt/context only | SQLite `~/.local/share/opencode/opencode.db` | `.opencode/plugins/`, npm via `opencode.jsonc` | Medium; V1 adapter exists, V2 is the real one |
-| 3 | Pi | Replacement | `session_before_compact` returns `{compaction:{summary,firstKeptEntryId,tokensBefore}}` or `{cancel:true}`; `ctx.compact()` trigger; `pi.appendEntry` persists receipt state in-session | JSONL tree `~/.pi/agent/sessions/` by cwd | `pi install npm:<pkg>`/`git:`, drop-in `~/.pi/agent/extensions/*.ts` | Small-medium; cleanest summary-shaped surface |
+| 1 | Pi | Replacement | `session_before_compact` returns `{compaction:{summary,firstKeptEntryId,tokensBefore}}`; MCP server auto-registered | JSONL tree `~/.pi/agent/sessions/` by cwd | `pi install npm:<pkg>`/`git:`, setup writes `~/.pi/agent/settings.json` | Shipped in harness package |
+| 2 | OpenCode V2 | Replacement | `ctx.session.hook("compaction")`, set `event.result` to skip model call; MCP transform registers project server | SQLite `~/.local/share/opencode/opencode.db` | `plugins` in `opencode.json(c)` | Shipped in harness package; V1 out of scope |
 | 4 | Hermes | Replacement (slot) | Context-engine slot: `compress(messages)->list` arbitrary message list, `should_compress()`, engine-owned tools, stable `message_uid` | SQLite `~/.hermes/state.db`, `sessions/*.jsonl` | `hermes plugins install owner/repo`, activate `context.engine` in config | Medium; best technical fit, smaller user base |
 | 5 | Codex | Augment (veto+reinject) | `PreCompact`/`PostCompact` (`continue:false` stops), `SessionStart` `source:"compact"` + `additionalContext` reinjects | Rollout JSONL `~/.codex/sessions/YYYY/MM/DD/` (format explicitly unstable) | Plugin marketplace, hooks need hash trust | Small; adapter exists |
 | 6 | Devin | Capture (+indirect reinject) | `PreCompact` (usage only), `PostCompaction` (summary; injection semantics unverified) | Cloud; CLI ATIF JSON + `sessions.db` | Marketplace, `devin plugins install`, `.devin/hooks.v1.json` | Small-medium; reinject at next `UserPromptSubmit`/`SessionStart` |
@@ -30,20 +35,10 @@ Every harness except Aider supports MCP, so the restore server
 | 10 | Grok Bot | MCP/skill only | No plugin hooks; Agent SDK `summary` event observe-only | Cloud only | Connect apps / custom MCP | Small; restore MCP + skill |
 | 11 | Aider | None | No hooks/plugins/MCP; internal summarization | `.aider.chat.history.md` in repo | Config only | File-tail workaround only; skip |
 
-Notes that change prior assumptions: OpenCode V1 is augment, not
-replacement (V2 is); Cursor was renamed Grok Build desktop
-(2026-11-30, secondary source, `.cursor/` paths retained), so Cursor
-and Grok Build are one roadmap item with two surfaces; Pi is a true
-replacement surface and jumps the queue ahead of capture-only
-harnesses; Hermes' engine slot is the only arbitrary-message-list
-surface, everything else replacement-shaped is summary-string plus
-verbatim tail, so scored spans embed in the summary text and
-structured receipts ride in metadata/details.
-
-Unverified, verify before building each: Claude mod `session.compact`
-exact types and org-guard distribution; Pi official compaction docs
-(research used repo issue + fork mirror); Devin `PostCompaction`
-injection; Grok TUI SessionStart injection; Codex `compact_prompt`.
+Notes: Pi and OpenCode V2 both expose replacement hooks and are implemented
+in `harness/`. OpenCode V1 is out of scope. Other harness adapters remain
+deferred. Verify each future harness against its current official API before
+building.
 
 ## Kurultai integration (Luke's agent brain)
 
@@ -90,8 +85,8 @@ body only.
 
 1. Claude Code mods replacement spike: fetch `claude-code.d.ts`,
    prove `session.compact` short-circuit, check org-guard limits.
-2. OpenCode V2 compaction hook adapter.
-3. Pi extension: `session_before_compact` replacement + restore tool.
+2. Publish the dual Pi/OpenCode package and release automation.
+3. Add another replacement harness after Pi and OpenCode V2 are proven.
 4. Hermes context-engine plugin.
 5. Codex adapter hardening: hash-trust UX, unstable rollout format.
 6. Devin/Grok/Gemini capture adapters (one issue each).

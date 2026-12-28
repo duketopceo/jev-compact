@@ -79,11 +79,16 @@ class TombstoneStore:
             kind TEXT NOT NULL, summary TEXT NOT NULL, verbatim TEXT NOT NULL,
             token_count INTEGER NOT NULL, content_hash TEXT NOT NULL,
             sensitivity TEXT NOT NULL, created_at TEXT NOT NULL,
-            superseded_by TEXT)"""
+            superseded_by TEXT, harness TEXT NOT NULL DEFAULT 'unknown')"""
         )
         self.db.execute(
             "CREATE INDEX IF NOT EXISTS idx_t_project ON tombstones(project, created_at)"
         )
+        columns = {row["name"] for row in self.db.execute(
+            "PRAGMA table_info(tombstones)").fetchall()}
+        if "harness" not in columns:
+            self.db.execute(
+                "ALTER TABLE tombstones ADD COLUMN harness TEXT NOT NULL DEFAULT 'unknown'")
         try:
             self.db.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_t_content "
@@ -110,7 +115,7 @@ class TombstoneStore:
             "summary": row["summary"], "token_count": row["token_count"],
             "content_hash": row["content_hash"],
             "sensitivity": row["sensitivity"], "created_at": row["created_at"],
-            "superseded_by": row["superseded_by"],
+            "superseded_by": row["superseded_by"], "harness": row["harness"],
         }
         if snippet is not None:
             r["snippet"] = snippet
@@ -125,7 +130,7 @@ class TombstoneStore:
     def _build_row(self, *, verbatim, summary, kind="span",
                    session_id="default", project=None,
                    sensitivity="internal", superseded_by=None,
-                   batch_ids=frozenset()):
+                   harness="unknown", batch_ids=frozenset()):
         if not isinstance(verbatim, str) or not verbatim:
             raise StoreError("verbatim must be a non-empty string")
         if not isinstance(summary, str) or not summary.strip():
@@ -136,6 +141,8 @@ class TombstoneStore:
             raise StoreError("writes may only target the configured project")
         if not kind or len(str(kind)) > 64:
             raise StoreError("kind must be 1-64 chars")
+        if not isinstance(harness, str) or not 1 <= len(harness) <= 64:
+            raise StoreError("harness must be 1-64 chars")
         if (superseded_by is not None and superseded_by not in batch_ids
                 and self._get(superseded_by) is None):
             raise StoreError("superseded_by not found in configured project")
@@ -147,7 +154,7 @@ class TombstoneStore:
             "content_hash": content_hash(verbatim),
             "sensitivity": sensitivity,
             "created_at": datetime.now(timezone.utc).isoformat(),
-            "superseded_by": superseded_by,
+            "superseded_by": superseded_by, "harness": harness,
         }
 
     def store_many(self, items):
@@ -178,15 +185,17 @@ class TombstoneStore:
             self.db.executemany(
                 "INSERT INTO tombstones VALUES (:id,:project,:session_id,"
                 ":kind,:summary,:verbatim,:token_count,:content_hash,"
-                ":sensitivity,:created_at,:superseded_by)", rows)
+                ":sensitivity,:created_at,:superseded_by,:harness)", rows)
         return receipts
 
     def store(self, *, verbatim, summary, kind="span", session_id="default",
-              project=None, sensitivity="internal", superseded_by=None):
+              project=None, sensitivity="internal", superseded_by=None,
+              harness="unknown"):
         return self.store_many([dict(
             verbatim=verbatim, summary=summary, kind=kind,
             session_id=session_id, project=project,
-            sensitivity=sensitivity, superseded_by=superseded_by)])[0]
+            sensitivity=sensitivity, superseded_by=superseded_by,
+            harness=harness)])[0]
 
     def forget(self, tid, confirm=False):
         if not self.allow_write:
@@ -201,12 +210,17 @@ class TombstoneStore:
 
     # -- reads -----------------------------------------------------------
     def search(self, query="", limit=10, project=None, session_id=None,
-               kinds=None, snippet_chars=200):
-        if not self._in_scope(project):
+               kinds=None, snippet_chars=200, harness=None,
+               all_projects=False):
+        if not all_projects and not self._in_scope(project):
             return {"results": [], "count": 0}
         limit = max(1, min(int(limit or 10), 50))
         snippet_chars = max(0, min(int(snippet_chars or 0), MAX_SNIPPET_CHARS))
-        where, args = ["project=?"], [self.project]
+        where, args = [], []
+        if not all_projects:
+            where.append("project=?"); args.append(self.project)
+        if harness:
+            where.append("harness=?"); args.append(harness)
         if session_id:
             where.append("session_id=?"); args.append(session_id)
         if kinds:
@@ -218,8 +232,9 @@ class TombstoneStore:
             where.append("(summary LIKE ? ESCAPE '\\' OR verbatim LIKE ? ESCAPE '\\'"
                          " OR kind LIKE ? ESCAPE '\\')")
             args += [f"%{esc}%"] * 3
+        clause = " AND ".join(where) if where else "1=1"
         rows = self.db.execute(
-            f"SELECT * FROM tombstones WHERE {' AND '.join(where)}"
+            f"SELECT * FROM tombstones WHERE {clause}"
             " ORDER BY created_at DESC, id DESC LIMIT ?", args + [limit]).fetchall()
         results = [self._receipt(r, self._snippet(r["verbatim"], terms, snippet_chars))
                    for r in rows]
@@ -279,7 +294,7 @@ class TombstoneStore:
             items.append({
                 "id": row["id"], "project": row["project"],
                 "session_id": row["session_id"], "kind": row["kind"],
-                "sensitivity": row["sensitivity"],
+                "sensitivity": row["sensitivity"], "harness": row["harness"],
                 "created_at": row["created_at"],
                 "superseded_by": row["superseded_by"],
                 "content_hash": row["content_hash"],
@@ -312,7 +327,8 @@ class TombstoneStore:
         r["hash_verified"] = content_hash(row["verbatim"]) == row["content_hash"]
         return r
 
-    def list(self, limit=20, offset=0, project=None, session_id=None, kinds=None):
+    def list(self, limit=20, offset=0, project=None, session_id=None, kinds=None,
+             harness=None):
         if not self._in_scope(project):
             return {"results": [], "count": 0, "total": 0, "next_offset": None}
         limit = max(1, min(int(limit or 20), 100))
@@ -323,6 +339,8 @@ class TombstoneStore:
         if kinds:
             where.append("kind IN (%s)" % ",".join("?" * len(kinds)))
             args += list(kinds)
+        if harness:
+            where.append("harness=?"); args.append(harness)
         clause = " AND ".join(where)
         total = self.db.execute(
             f"SELECT COUNT(*) c FROM tombstones WHERE {clause}", args).fetchone()["c"]
@@ -348,4 +366,5 @@ class TombstoneStore:
             f" GROUP BY {col}", (self.project,))}
         return {"project": self.project, "tombstones": row["c"],
                 "total_tokens": row["t"], "verbatim_bytes": row["b"],
-                "by_kind": by("kind"), "by_sensitivity": by("sensitivity")}
+                "by_kind": by("kind"), "by_sensitivity": by("sensitivity"),
+                "by_harness": by("harness")}
