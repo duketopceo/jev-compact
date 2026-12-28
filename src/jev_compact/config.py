@@ -284,27 +284,41 @@ def write_config(
 
 def detect_harnesses(home: Path | None = None) -> dict[str, dict[str, Any]]:
     base = Path.home() if home is None else home
-    claude_dir = base / ".claude"
-    codex_dir = base / ".codex"
-    opencode_db = base / ".local" / "share" / "opencode" / "opencode.db"
-    return {
-        "claude_code": {
-            "detected": claude_dir.is_dir() or shutil.which("claude") is not None,
-            "config_dir": str(claude_dir),
-            "cli_on_path": shutil.which("claude") is not None,
-        },
-        "codex": {
-            "detected": codex_dir.is_dir() or shutil.which("codex") is not None,
-            "config_dir": str(codex_dir),
-            "cli_on_path": shutil.which("codex") is not None,
-        },
-        "opencode": {
-            "detected": opencode_db.is_file() or shutil.which("opencode") is not None,
-            "db_path": str(opencode_db),
-            "cli_on_path": shutil.which("opencode") is not None,
-        },
-    }
+    from . import setup
 
+    binaries = {
+        "pi": "pi",
+        "opencode": "opencode",
+        "claude_code": "claude",
+        "codex": "codex",
+        "cursor": "cursor-agent",
+        "gemini": "gemini",
+        "hermes": "hermes",
+        "grok": "grok",
+        "droid": "droid",
+        "devin": "devin",
+        "antigravity": "antigravity",
+    }
+    opencode_db = base / ".local" / "share" / "opencode" / "opencode.db"
+    result: dict[str, dict[str, Any]] = {}
+    for name, spec in setup.harnesses(base).items():
+        cli = shutil.which(binaries.get(name, name))
+        detected = spec.marker.exists() or spec.settings_path.exists()
+        if name == "opencode":
+            detected = detected or opencode_db.is_file() or cli is not None
+        else:
+            detected = detected or cli is not None
+        item: dict[str, Any] = {
+            "detected": detected,
+            "config_dir": str(
+                spec.settings_path.parent if name == "opencode"
+                else spec.marker),
+            "cli_on_path": cli is not None,
+        }
+        if name == "opencode":
+            item["db_path"] = str(opencode_db)
+        result[name] = item
+    return result
 
 def run_doctor(
     *,

@@ -566,9 +566,13 @@ def _setup_config(args: argparse.Namespace) -> int:
     )
     if harnesses.get("claude_code", {}).get("detected"):
         next_steps.append(
-            "Claude Code detected: install plugin with `claude --plugin-dir claude-plugin` or `/plugin marketplace add duketopceo/keep-receipts && /plugin install keep-receipts@keep-receipts`."
+            "Claude Code detected: run `keep-receipts setup --harness claude_code --apply`."
         )
-    if any(harnesses.get(name, {}).get("detected") for name in ("pi", "opencode")):
+    if any(
+        harnesses.get(name, {}).get("detected")
+        for name in harness_setup.SUPPORTED
+        if name != "claude_code"
+    ):
         next_steps.append(
             "Harnesses detected: run `keep-receipts setup --all --dry-run`, then `keep-receipts setup --all --apply`."
         )
@@ -588,6 +592,17 @@ def _setup_config(args: argparse.Namespace) -> int:
         for step in next_steps:
             print(f"  next: {step}")
     return 0 if doctor["ok"] else 1
+
+
+def _hook(args: argparse.Namespace) -> int:
+    try:
+        from . import hooks
+
+        hooks.run(args.event, args.harness)
+    except Exception:
+        # Lifecycle hooks are advisory; a broken hook must never block a harness.
+        return 0
+    return 0
 
 
 def _setup_harnesses(args: argparse.Namespace) -> int:
@@ -791,6 +806,11 @@ def _parser() -> argparse.ArgumentParser:
     un.set_defaults(func=_uninstall)
 
     sub.add_parser("mcp", help="serve tombstone restore over MCP (mcp serve --store PATH)")
+
+    hk = sub.add_parser("hook", help="run a packaged harness lifecycle hook")
+    hk.add_argument("event", choices=["precompact", "sessionstart"])
+    hk.add_argument("--harness", default="unknown")
+    hk.set_defaults(func=_hook)
     return ap
 
 
