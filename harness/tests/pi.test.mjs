@@ -38,6 +38,8 @@ test("Pi extension registers MCP and returns replacement compaction", async () =
     assert.equal(servers[0][1].command, runtime);
     assert.ok(servers[0][1].args.includes("--project"));
     assert.equal(servers[0][1].exposure, "direct");
+    const registeredProject = servers[0][1].args[servers[0][1].args.indexOf("--project") + 1];
+    assert.equal(registeredProject, projectId(process.cwd()));
     const sessionCwd = path.join(tmp, "other-project");
     mkdirSync(sessionCwd);
     const result = await handlers.get("session_before_compact")({
@@ -51,7 +53,7 @@ test("Pi extension registers MCP and returns replacement compaction", async () =
       cwd: sessionCwd,
       modelRegistry: { getApiKeyForProvider: async () => "sk-test-not-logged" },
     });
-    assert.equal(result.compaction.summary, `compact auth=yes project=${projectId(sessionCwd)}`);
+    assert.equal(result.compaction.summary, `compact auth=yes project=${registeredProject}`);
     assert.equal(result.compaction.firstKeptEntryId, "entry-7");
     assert.equal(result.compaction.tokensBefore, 1234);
     assert.equal(result.compaction.details.receipts, 2);

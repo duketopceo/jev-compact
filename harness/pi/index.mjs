@@ -53,6 +53,7 @@ export default function keepReceiptsPi(pi) {
         harness: "pi",
         cwd,
         env,
+        project: mcpProject,
       });
       if (!out.ok) return;
       return {

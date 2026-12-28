@@ -203,6 +203,40 @@ def test_setup_dry_run_apply_idempotent_and_preserves_entries(tmp_path):
             (home / ".config" / "keep-receipts" / "install.json").read_text()) == snapshot
 
 
+def test_status_reports_installed_harness_and_recorded_receipts(tmp_path):
+    home = _detectable_home(tmp_path)
+    store_path = tmp_path / "status.db"
+    assert _run("setup", "--harness", "pi", "--apply", home=home).returncode == 0
+    rows = [
+        {"role": "user", "content": "deploy staging with key sk-" + "Q" * 24},
+        {"role": "assistant", "content": "Examining staging pipeline config."},
+        {"role": "tool", "content": {"type": "text", "text": "staging-deploy target found"}},
+        {"role": "assistant", "content": "Switching deploy strategy."},
+        {"role": "user", "content": "use trunk based deploys now"},
+        {"role": "assistant", "content": "Updated workflows and flags."},
+    ]
+    stdin = "\n".join(json.dumps(row) for row in rows) + "\n"
+    compacted = subprocess.run(
+        [sys.executable, "-m", "jev_compact", "compact", "--stdin", "--hook",
+         "--harness", "pi", "--project", "demo", "--scorer", "heuristic",
+         "--budget", "30", "--store", str(store_path)],
+        input=stdin, capture_output=True, text=True, cwd=str(tmp_path),
+        env=_env(home),
+    )
+    assert compacted.returncode == 0, compacted.stderr
+    status = _run("status", "--json", "--store", str(store_path),
+                  "--project", "demo", home=home)
+    assert status.returncode == 0, status.stderr
+    payload = json.loads(status.stdout)
+    assert "pi" in payload["harnesses"]
+    assert payload["store"]["by_harness"].get("pi", 0) >= 1
+    plain = _run("status", "--store", str(store_path), "--project", "demo",
+                 home=home)
+    assert plain.returncode == 0, plain.stderr
+    assert "receipts\tpi\t" in plain.stdout
+    assert "harness\tpi\tinstalled" in plain.stdout
+
+
 def test_setup_unselected_harness_untouched_and_approval_required(tmp_path):
     home = _detectable_home(tmp_path)
     oc_path = home / ".config" / "opencode" / "opencode.json"
@@ -264,6 +298,25 @@ def test_uninstall_removes_only_owned_entry(tmp_path):
     assert json.loads(pi_path.read_text())["theme"] == "dark"
     ledger = json.loads((home / ".config" / "keep-receipts" / "install.json").read_text())
     assert "pi" not in ledger["harnesses"]
+
+
+def test_reapply_with_new_package_uninstall_removes_all_owned_entries(tmp_path):
+    home = _detectable_home(tmp_path)
+    pi_path = home / ".pi" / "agent" / "settings.json"
+    alternate = "/local/keep-receipts"
+    assert _run("setup", "--harness", "pi", "--apply", home=home).returncode == 0
+    applied = _run("setup", "--harness", "pi", "--apply", "--package", alternate,
+                   home=home)
+    assert applied.returncode == 0, applied.stderr
+    assert json.loads(pi_path.read_text())["packages"] == [PACKAGE, alternate]
+    ledger_path = home / ".config" / "keep-receipts" / "install.json"
+    ledger = json.loads(ledger_path.read_text())
+    assert ledger["harnesses"]["pi"]["packages"] == [PACKAGE, alternate]
+    removed = _run("uninstall", "--harness", "pi", home=home)
+    assert removed.returncode == 0, removed.stderr
+    assert "removed" in removed.stdout
+    assert json.loads(pi_path.read_text())["packages"] == []
+    assert "pi" not in json.loads(ledger_path.read_text())["harnesses"]
 
 
 def test_setup_does_not_claim_or_remove_preexisting_package(tmp_path):

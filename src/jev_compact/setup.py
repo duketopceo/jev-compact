@@ -8,10 +8,13 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
 SUPPORTED = ("pi", "opencode")
 DEFAULT_PACKAGE = "npm:@duketopceo/keep-receipts"
+
+if TYPE_CHECKING:
+    from mcp_restore.store import TombstoneStore
 
 
 class SetupError(RuntimeError):
@@ -55,26 +58,27 @@ def _ledger_path(home: Path) -> Path:
     return home / ".config" / "keep-receipts" / "install.json"
 
 
-def _strip_jsonc(text: str) -> str:
+def _string_end(text: str, index: int) -> int:
+    index += 1
+    while index < len(text):
+        if text[index] == "\\":
+            index += 2
+            continue
+        if text[index] == '"':
+            return index + 1
+        index += 1
+    return index
+
+
+def _strip_jsonc_comments(text: str) -> str:
     out: list[str] = []
     i = 0
-    in_string = False
     while i < len(text):
         ch = text[i]
-        if in_string:
-            out.append(ch)
-            if ch == "\\" and i + 1 < len(text):
-                out.append(text[i + 1])
-                i += 2
-                continue
-            if ch == '"':
-                in_string = False
-            i += 1
-            continue
         if ch == '"':
-            in_string = True
-            out.append(ch)
-            i += 1
+            end = _string_end(text, i)
+            out.append(text[i:end])
+            i = end
             continue
         if ch == "/" and i + 1 < len(text) and text[i + 1] == "/":
             i += 2
@@ -91,37 +95,33 @@ def _strip_jsonc(text: str) -> str:
             continue
         out.append(ch)
         i += 1
-    cleaned = "".join(out)
-    out = []
-    in_string = False
+    return "".join(out)
+
+
+def _strip_jsonc_trailing_commas(text: str) -> str:
+    out: list[str] = []
     i = 0
-    while i < len(cleaned):
-        ch = cleaned[i]
-        if in_string:
-            out.append(ch)
-            if ch == "\\" and i + 1 < len(cleaned):
-                out.append(cleaned[i + 1])
-                i += 2
-                continue
-            if ch == '"':
-                in_string = False
-            i += 1
-            continue
+    while i < len(text):
+        ch = text[i]
         if ch == '"':
-            in_string = True
-            out.append(ch)
-            i += 1
+            end = _string_end(text, i)
+            out.append(text[i:end])
+            i = end
             continue
         if ch == ",":
             j = i + 1
-            while j < len(cleaned) and cleaned[j].isspace():
+            while j < len(text) and text[j].isspace():
                 j += 1
-            if j < len(cleaned) and cleaned[j] in "}]":
+            if j < len(text) and text[j] in "}]":
                 i += 1
                 continue
         out.append(ch)
         i += 1
     return "".join(out)
+
+
+def _strip_jsonc(text: str) -> str:
+    return _strip_jsonc_trailing_commas(_strip_jsonc_comments(text))
 
 
 def _read_json(path: Path) -> dict:
@@ -166,6 +166,16 @@ def _entry_source(entry: object, field: str) -> str | None:
         source = entry.get(field)
         return source if isinstance(source, str) else None
     return None
+
+
+def _record_packages(record: object) -> list[str]:
+    if not isinstance(record, dict):
+        return []
+    packages = record.get("packages")
+    if isinstance(packages, list):
+        return [item for item in packages if isinstance(item, str) and item]
+    package = record.get("package")
+    return [package] if isinstance(package, str) and package else []
 
 
 def _package_for(name: str, package: str) -> str:
@@ -255,10 +265,26 @@ def apply(home: Path, env: dict[str, str], *, all_supported: bool,
         spec = change["package"]
         data = _read_json(h.settings_path)
         if not _has_package(data, h, spec):
+            previous = owned.get(h.name)
+            packages = _record_packages(previous)
+            previous_config = previous.get("config") if isinstance(previous, dict) else None
+            if previous_config and previous_config != str(h.settings_path):
+                old_path = Path(previous_config)
+                if old_path.is_file():
+                    old_data = _read_json(old_path)
+                    old_changed = False
+                    for item in packages:
+                        if _remove_package(old_data, h, item):
+                            old_changed = True
+                    if old_changed:
+                        _write_json(old_path, old_data)
+                packages = []
             _add_package(data, h, spec)
             _write_json(h.settings_path, data)
+            if spec not in packages:
+                packages.append(spec)
             owned[h.name] = {"config": str(h.settings_path),
-                             "package": spec}
+                             "packages": packages}
             _write_json(_ledger_path(home), ledger)
             wrote = True
     if not wrote and not _ledger_path(home).exists():
@@ -276,15 +302,18 @@ def uninstall(home: Path, harness: str, *, dry_run: bool = False) -> str:
     if not isinstance(record, dict):
         return "unchanged"
     path = Path(record.get("config", ""))
-    package = record.get("package", "")
+    packages = _record_packages(record)
     h = harnesses(home)[harness]
-    if not path.is_file() or not package:
+    if not path.is_file() or not packages:
         owned.pop(harness, None)
         if not dry_run:
             _write_json(ledger_path, ledger)
         return "cleaned"
     data = _read_json(path)
-    changed = _remove_package(data, h, package)
+    changed = False
+    for package in packages:
+        if _remove_package(data, h, package):
+            changed = True
     if dry_run:
         return "remove" if changed else "unchanged"
     if changed:
@@ -294,7 +323,7 @@ def uninstall(home: Path, harness: str, *, dry_run: bool = False) -> str:
     return "removed" if changed else "unchanged"
 
 
-def status(home: Path, store) -> dict:
+def status(home: Path, store: TombstoneStore) -> dict:
     ledger = _read_json(_ledger_path(home))
     stats = store.stats()
     return {
@@ -348,11 +377,12 @@ def _managed_registrations(home: Path, env: dict[str, str]) -> tuple[bool, str]:
             missing.append(str(name))
             continue
         path = Path(str(record.get("config", "")))
-        package = record.get("package", "")
+        packages = _record_packages(record)
         present = False
-        if path.is_file() and isinstance(package, str) and package:
+        if path.is_file() and packages:
             try:
-                present = _has_package(_read_json(path), h, package)
+                data = _read_json(path)
+                present = all(_has_package(data, h, package) for package in packages)
             except SetupError:
                 present = False
         if not present:

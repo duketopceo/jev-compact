@@ -101,13 +101,13 @@ export function serializeMessages(messages) {
   return rows;
 }
 
-export function compact({ runtime, messages, harness, cwd = process.cwd(), env = {}, timeoutMs = 30_000 }) {
+export function compact({ runtime, messages, harness, cwd = process.cwd(), env = {}, timeoutMs = 30_000, project }) {
   if (!runtime) return Promise.resolve({ ok: false, error: "runtime_or_messages_missing" });
   const rows = serializeMessages(messages);
   if (rows.length === 0) return Promise.resolve({ ok: false, error: "runtime_or_messages_missing" });
-  const project = projectId(cwd);
+  const targetProject = project || projectId(cwd);
   return new Promise((resolve) => {
-    const args = ["compact", "--stdin", "--hook", "--harness", harness, "--project", project];
+    const args = ["compact", "--stdin", "--hook", "--harness", harness, "--project", targetProject];
     const child = spawn(runtime, args, {
       cwd,
       env: { ...process.env, ...env },
