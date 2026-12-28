@@ -1,15 +1,17 @@
 {
+ "scorer_mode": "heuristic",
+ "scorer_model": "heuristic",
  "gates": [
   {
    "gate": ">=99% load-bearing exact recall at 25% budget",
    "status": "FAIL (heuristic scorer) / PENDING live model",
-   "measured": "jev heuristic recall 0.8935 (579/648); recoverable via restore 1.0",
-   "note": "Worst classes code/number delayed-relevance. Decision model is the intended scorer; heuristic is the offline floor."
+   "measured": "jev (heuristic) recall 0.8935 (579/648); recoverable via restore 1.0",
+   "note": "Worst classes code/number delayed-relevance under heuristic. Decision model is the intended scorer; heuristic is the offline floor."
   },
   {
    "gate": "needle after 2 compactions within 1pt of oracle",
    "status": "FAIL (heuristic) / PENDING live model",
-   "measured": "round1 0.8935, round2 0.8117, round5 0.4275, oracle 1.0",
+   "measured": "round1 0.8935, round2 0.8102, round5 0.4259, oracle 1.0",
    "note": "Absolute budget, new content between rounds."
   },
   {
@@ -21,8 +23,8 @@
   {
    "gate": "warm p95 <=1s/1M tokens named hardware",
    "status": "PASS (heuristic+narrowing, no model call)",
-   "measured": "warm 0.908s/1M at 1014061 tokens, cold 1.069s/1M, peak RSS 79.4MB, Linux x86_64",
-   "note": "Single-run warm, not p95 over repeats; model-call latency for ~12% borderline band not included. p95 + live model pending."
+   "measured": "warm p95 0.662s/1M (5 runs) at 1014061 tokens, cold 0.732s/1M, peak RSS 128.2MB, Darwin arm64",
+   "note": "Model-call latency for the ~12% borderline band is not measured by eval/loss.py (warm gate measures offline shell+core latency only)."
   },
   {
    "gate": "zero silent drops",
@@ -34,15 +36,22 @@
    "gate": "100% tombstone ID persistence",
    "status": "PASS",
    "measured": "content-hash unique index per project; storing identical verbatim returns the existing receipt id",
-   "note": "Unique (project, content_hash) index plus upsert checks; verified by regression test."
+   "note": "Unique (project, content_hash) index plus BEGIN IMMEDIATE upsert verified under concurrent store_many."
   },
   {
    "gate": "borderline share ~15% to scorer",
    "status": "PASS",
-   "measured": "scorer share of all spans 0.1218 (was 0.8484 borderline pre-narrowing); recall delta at 25% 0.0",
+   "measured": "scorer share of all spans 0.1189 (was 0.8484 borderline pre-narrowing); recall delta at 25% -0.0108",
    "note": "BM25 uncertainty band + load-marker exemption."
   }
  ],
+ "redaction_breakdown": {
+  "spans_flagged": 0,
+  "known_secret": 0,
+  "secret_assignment": 0,
+  "high_entropy": 0,
+  "other": 0
+ },
  "pareto": {
   "jev": {
    "0.5": {
@@ -54,21 +63,21 @@
     "recoverable": 1.0
    },
    "0.1": {
-    "recall": 0.5417,
+    "recall": 0.5432,
     "recoverable": 1.0
    },
    "0.05": {
-    "recall": 0.4645,
+    "recall": 0.4614,
     "recoverable": 1.0
    }
   },
   "jev_narrowed": {
    "0.5": {
-    "recall": 0.9398,
+    "recall": 0.9352,
     "recoverable": 1.0
    },
    "0.25": {
-    "recall": 0.8935,
+    "recall": 0.8827,
     "recoverable": 1.0
    },
    "0.1": {
@@ -76,7 +85,7 @@
     "recoverable": 1.0
    },
    "0.05": {
-    "recall": 0.4784,
+    "recall": 0.4738,
     "recoverable": 1.0
    }
   },

@@ -112,6 +112,11 @@ jobs:
           else
             ./stage/keep-receipts --version
           fi
+      - name: Remove Python bytecode after wrapper smoke
+        shell: bash
+        run: |
+          find stage/python -type d -name __pycache__ -prune -exec rm -rf {} +
+          find stage/python -type f -name '*.pyc' -delete
       - name: Pack archive
         shell: bash
         run: |
