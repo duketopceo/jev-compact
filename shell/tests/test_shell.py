@@ -1,6 +1,6 @@
 """Offline tests for the shell. Mocked/recorded Decisions responses only;
 no network, no keys (a fake key string is used to prove it never lands
-in a request body). Run from ~/workspace/jev-compact-blood:
+in a request body). Run from the repository root:
     python3 -m unittest discover -s shell/tests -v
 """
 import json

@@ -30,12 +30,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: linux, arch: x86_64, runner: ubuntu-24.04, archive: tar.gz }
-          - { os: linux, arch: arm64, runner: ubuntu-24.04-arm, archive: tar.gz }
-          - { os: macos, arch: arm64, runner: macos-14, archive: tar.gz }
-          - { os: macos, arch: x86_64, runner: macos-13, archive: tar.gz }
-          - { os: windows, arch: x86_64, runner: windows-2022, archive: zip }
-          # windows/arm64 omitted until Blood support + runner label verified.
+          # Blood publishes prebuilt toolchains for these three targets only.
+          - { os: linux, arch: x86_64, runner: ubuntu-24.04, archive: tar.gz, blood: true }
+          - { os: linux, arch: arm64, runner: ubuntu-24.04-arm, archive: tar.gz, blood: true }
+          - { os: macos, arch: arm64, runner: macos-14, archive: tar.gz, blood: true }
+          # No prebuilt Blood toolchain: ship the Python fallback shell only.
+          - { os: macos, arch: x86_64, runner: macos-15-intel, archive: tar.gz, blood: false }
+          - { os: windows, arch: x86_64, runner: windows-2022, archive: zip, blood: false }
+          # windows/arm64 omitted until a Windows ARM runner and Blood support exist.
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -50,26 +52,28 @@ jobs:
             echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
           fi
       - name: Install Blood (pinned version and installer commit)
+        if: matrix.blood
         shell: bash
         run: |
           curl -fsSLO https://github.com/anomalyco/blood/raw/f3fc22cb0beab5bef698feaf274a7d472deb61af/tools/install/install.sh
           sh install.sh --version "$BLOOD_VERSION"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - name: Build compact-core
+        if: matrix.blood
         shell: bash
         run: |
           cd blood/compact_core
           blood test
-          ext=""; [ "${{ matrix.os }}" = "windows" ] && ext=".exe"
-          blood build --release -o "../compact-core$ext"
+          blood build --release -o ../compact-core
       - name: Smoke test core (fixture + malformed)
+        if: matrix.blood
         shell: bash
         run: |
-          ext=""; [ "${{ matrix.os }}" = "windows" ] && ext=".exe"
-          "blood/compact-core$ext" blood/fixtures/02-small-all-keep.input.json > /tmp/out.json
+          blood/compact-core blood/fixtures/02-small-all-keep.input.json > /tmp/out.json
           grep -q kept_ids /tmp/out.json
-          if "blood/compact-core$ext" blood/fixtures/12-malformed.input.json > /tmp/bad.json 2>/dev/null; then
-            echo "malformed fixture unexpectedly succeeded" >&2; exit 1
+          if blood/compact-core blood/fixtures/12-malformed.input.json > /tmp/bad.json 2>/dev/null; then
+            echo "malformed fixture unexpectedly succeeded" >&2
+            exit 1
           fi
           test ! -s /tmp/bad.json
       - name: Stage archive contents
@@ -78,8 +82,9 @@ jobs:
           set -euo pipefail
           stage="stage"
           mkdir -p "$stage/python"
-          ext=""; [ "${{ matrix.os }}" = "windows" ] && ext=".exe"
-          cp "blood/compact-core$ext" "$stage/keep-receipts-core$ext"
+          if [ "${{ matrix.blood }}" = "true" ]; then
+            cp blood/compact-core "$stage/keep-receipts-core"
+          fi
           cp -R src/jev_compact shell mcp_restore "$stage/python/"
           cp README.md LICENSE "$stage/"
           if [ "${{ matrix.os }}" = "windows" ]; then
@@ -88,13 +93,24 @@ jobs:
             cat > "$stage/keep-receipts" <<'EOF'
           #!/bin/sh
           # Keep Receipts wrapper: Python shell entry point.
-          # Blood core sits beside this script; it never sees an API key.
+          # Blood core sits beside this script when available; it never sees an API key.
           dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
           KEEP_RECEIPTS_CORE="$dir/keep-receipts-core" \
             PYTHONPATH="$dir/python${PYTHONPATH:+:$PYTHONPATH}" \
             exec python3 -m jev_compact "$@"
           EOF
-            chmod +x "$stage/keep-receipts" "$stage/keep-receipts-core"
+            chmod +x "$stage/keep-receipts"
+            if [ -f "$stage/keep-receipts-core" ]; then
+              chmod +x "$stage/keep-receipts-core"
+            fi
+          fi
+      - name: Smoke test packaged wrapper
+        shell: bash
+        run: |
+          if [ "${{ matrix.os }}" = "windows" ]; then
+            MSYS_NO_PATHCONV=1 cmd.exe /c "stage\\keep-receipts.cmd --version"
+          else
+            ./stage/keep-receipts --version
           fi
       - name: Pack archive
         shell: bash
@@ -108,7 +124,7 @@ jobs:
             tar -czf "dist/${name}.tar.gz" -C stage .
           fi
           ls -l dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: keep-receipts-${{ matrix.os }}-${{ matrix.arch }}
           path: dist/*
@@ -119,7 +135,7 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: dist
           merge-multiple: true
@@ -137,4 +153,4 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "Keep Receipts $GITHUB_REF_NAME" \
             --draft \
-            --notes "Blood ${BLOOD_VERSION} core plus Python shell. Install: mise use -g github:${GITHUB_REPOSITORY}. See SHA256SUMS."
+            --notes "Blood ${BLOOD_VERSION} core where available, plus Python shell. Install: mise use -g github:${GITHUB_REPOSITORY}. See SHA256SUMS."

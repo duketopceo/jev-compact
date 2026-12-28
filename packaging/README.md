@@ -1,19 +1,19 @@
-# Keep Receipts packaging: mise github backend (staged draft)
+# Keep Receipts packaging and release contract
 
-No release exists yet. The release workflow is active at
-`.github/workflows/release.yml`; `packaging/workflows/` holds matching
-staged copies.
+No release exists yet. The active workflow is
+`.github/workflows/release.yml`. There are no staged workflow copies under
+`packaging/`.
 
-## Install (once a release is published)
+## Install once a release is published
 
-```
+```sh
 mise use -g github:duketopceo/keep-receipts
 keep-receipts --help
 ```
 
 Pin a version (mise versions are the release tag without the `v`):
 
-```
+```sh
 mise use -g github:duketopceo/keep-receipts@0.1.0
 mise ls-remote github:duketopceo/keep-receipts
 ```
@@ -26,8 +26,7 @@ Or in `mise.toml`:
 ```
 
 Asset names start with `keep-receipts` and carry OS/arch tokens matching
-mise autodetection. There is no short `mise use keep-receipts` registry
-entry; the `github:` backend needs none.
+mise autodetection. The `github:` backend needs no registry entry.
 
 ## Release contract
 
@@ -43,22 +42,25 @@ SHA256SUMS
 ```
 
 Archive root: `keep-receipts` wrapper (`keep-receipts.cmd` on Windows),
-`keep-receipts-core` Blood binary (`.exe` on Windows), and `python/`
-containing `jev_compact/`, `shell/`, and `mcp_restore/`, plus README and
-LICENSE. The wrapper needs `python3` on PATH and runs the secure
-`keep-receipts` CLI. Blood is built from pinned Blood 0.0.23; the installer
-is fetched from the immutable v0.0.23 commit. The Blood binary never sees a
-key.
+optional `keep-receipts-core` Blood binary, and `python/` containing
+`jev_compact/`, `shell/`, and `mcp_restore/`, plus README and LICENSE.
+The wrapper needs `python3` on PATH on Linux/macOS and `python` on Windows.
+
+Blood 0.0.23 has prebuilt toolchains for Linux x86_64, Linux arm64, and
+macOS arm64 only. Those three archives include `keep-receipts-core`.
+macOS x86_64 and Windows x86_64 ship the Python fallback shell without a
+core binary; the wrapper handles the missing binary by falling back to
+`shell/core.py`. The Blood binary never sees an API key.
 
 The release job creates a draft GitHub release and `SHA256SUMS`; publishing
 stays a human step. GitHub artifact attestation is not enabled yet.
 
-## Blockers before first release
+## Before the first release
 
-- Verify Blood 0.0.23 builds `compact_core` on every matrix leg and run the
-  archive smoke test on a clean machine per platform.
+- Confirm the release dry run is green across all five matrix legs.
+- Smoke-test each archive on a clean machine, including a fallback-only
+  archive with no core binary.
 - Decide the 0.x prerelease policy and release notes source.
 - Confirm `mise use github:duketopceo/keep-receipts@<version>` selects the
-  right asset on each platform and verifies its checksum.
-- The GitHub workflow already includes a gitleaks secret scan; resolve any
-  findings before cutting a tag.
+  right asset and verifies its checksum on each platform.
+- Resolve any gitleaks findings before tagging.

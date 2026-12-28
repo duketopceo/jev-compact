@@ -105,6 +105,7 @@ Config: `~/.config/keep-receipts/config.json` (legacy
 ## Docs
 
 - `STATUS.md` — readiness matrix, hammer/chaos verification, and caveats
+- `docs/benchmarks.md` — corpus shape, budget adherence, and restore timings
 - `shell/README.md` — security shell modules and limits
 - `blood/README.md` — Blood core build, fallback contract, and parity boundary
 - `mcp_restore/README.md` — restore store and MCP server

@@ -7,8 +7,9 @@ The compact-core input shape matches the fixtures exactly
 so no adaptation layer is needed; scored spans are serialized as-is and
 piped to the binary on stdin.
 
-Run:  python3 -m shell.pipeline [--tokens 110000] [--budget-ratio 0.25]
-      (from ~/workspace/jev-compact-blood) -- writes results/pipeline.json
+Run from the repository root:
+      python3 -m shell.pipeline [--tokens 110000] [--budget-ratio 0.25]
+writes results/pipeline.json.
 Synthetic data only. No network, no keys: the offline heuristic scorer
 is used unless a caller injects another scorer.
 """

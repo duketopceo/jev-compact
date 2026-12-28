@@ -1,4 +1,4 @@
-"""unittest suite. Run from staging root:
+"""unittest suite. Run from the repository root:
 python3 -m unittest discover -s mcp_restore/tests -v
 Synthetic data only."""
 import json

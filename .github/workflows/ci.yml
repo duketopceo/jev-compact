@@ -83,15 +83,15 @@ jobs:
       - name: Cache Blood
         uses: actions/cache@v4
         with:
-          path: ~/.local/bin/blood
+          path: ~/.blood
           key: blood-${{ env.BLOOD_VERSION }}-${{ runner.os }}-${{ runner.arch }}
       - name: Install Blood (pinned version)
         run: |
-          if [ ! -x "$HOME/.local/bin/blood" ]; then
+          if [ ! -x "$HOME/.blood/bin/blood" ]; then
             curl -fsSLO https://github.com/anomalyco/blood/raw/f3fc22cb0beab5bef698feaf274a7d472deb61af/tools/install/install.sh
             sh install.sh --version "$BLOOD_VERSION"
           fi
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - name: Build core and run parity
         run: |
           cd blood/compact_core && blood test && blood build --release -o ../compact-core

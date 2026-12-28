@@ -1,8 +1,8 @@
 # Decision-model benchmark, 2026-12-26
 
-Synthetic payload only, no transcript content. Run from omarchy-max,
-key `openrouter/jev` injected in-process via OmaSeal, never printed.
-Total spend ≈ $0.03 against the $2 cap.
+Synthetic payload only, no transcript content. The OpenRouter key was
+injected in-process and never printed. Total spend was about $0.03
+against a $2 cap.
 
 ## Catalog
 
