@@ -23,11 +23,26 @@ Output: `kept_ids`, `dropped_ids`, `tombstones` (range + receipt), per-span
 `decisions`, `tokens_before/after`, `stats`, rendered `text`.
 Malformed input exits 1 with an error object on stderr and nothing on stdout.
 
-## What was not ported
+## What was not ported (and Phase 2 boundary)
 
 Segmentation, highlight extraction, heuristic and decision-model scoring,
-span store, MCP restore, harness adapters. Those stay Python (security shell)
-or arrive in later slices.
+span store, MCP restore, and harness adapters stay in the Python security
+shell. **Security boundary:** Python owns API keys, TLS/HTTPS, redaction,
+SQLite, and MCP; the Blood binary never sees a key or touches the network.
+
+**Runtime fallback contract:** By default, any Blood binary problem (absent,
+non-executable, wrong architecture, crash, timeout, or malformed JSON output)
+falls back automatically to the parity-matched Python core (`shell/core.py`)
+and emits a `core_fallback_python` quality flag when an existing binary failed.
+Pass `--require-core` in CI/parity verification to fail loudly instead.
+
+**Phase 2 Blood expansion (next deterministic CPU targets):** Benchmarks on
+1M-token transcripts show the current Blood core takes ~21–85 ms while the
+Python shell's pure-CPU stages take ~740 ms (`prefilter` ~330 ms, `bm25` ~320 ms,
+redaction gate ~90 ms). Porting `split`, `prefilter`, `bm25`, and `pins` into
+Blood behind golden parity fixtures—while keeping Python as the automatic
+fallback and security shell—is the highest-leverage, lowest-risk way to expand
+Blood coverage without exposing pre-alpha Blood `0.0.x` to TLS, keys, or SQLite.
 
 ## Parity
 

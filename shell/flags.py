@@ -46,9 +46,19 @@ def compute_flags(spans: list[Span], decisions: list[dict], *,
                   model_scores: dict | None = None,
                   heuristic_scores: dict | None = None,
                   store_map: dict | None = None,
-                  scorer_flags: list[dict] | None = None) -> list[dict]:
+                  scorer_flags: list[dict] | None = None,
+                  core_fallback_reason: str | None = None) -> list[dict]:
     decision = {d["id"]: d["decision"] for d in decisions}
     flags: list[dict] = list(scorer_flags or [])
+
+    if core_fallback_reason and core_fallback_reason != "binary_absent":
+        flags.append({
+            "type": "core_fallback_python",
+            "span_id": None,
+            "reason": (f"Blood compact-core failed ({core_fallback_reason}); "
+                       "fell back to pure-Python parity core with no lost spans."),
+            "restore_pointer": None,
+        })
 
     for span in spans:
         dec = decision.get(span.id)
