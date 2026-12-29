@@ -28,8 +28,9 @@ can hide a freshly published release from `@latest`.
   pre-alpha). It has historical 12/12 upstream parity and 19/19 parity
   against the Python shell stages, including offline prefilter, BM25
   narrowing, heuristic scoring, and pin enforcement. See
-  `blood/PARITY-STATUS.md`. The CLI still runs those stages in Python; Python
-  owns keys, network, redaction, SQLite, and MCP, and Blood never sees a key.
+  `blood/PARITY-STATUS.md`. Eligible offline runs use the native pipeline;
+  otherwise Python owns those stages plus keys, network, redaction, SQLite,
+  and MCP, and Blood never sees a key.
 - Decision models via OpenRouter: `typesafe/jev-1.16` primary,
   `perplexity/pplx-decider-v1.3:free` fallback; aliases include liquid and
   gemini. Heuristic scorer works offline with no key.
