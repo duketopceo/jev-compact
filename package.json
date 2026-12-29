@@ -4,6 +4,18 @@
   "description": "Keep Receipts harness packages for Pi and OpenCode V2",
   "type": "module",
   "license": "MIT",
+  "author": "Luke Kimball",
+  "homepage": "https://github.com/duketopceo/keep-receipts#readme",
+  "bugs": {
+    "url": "https://github.com/duketopceo/keep-receipts/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/duketopceo/keep-receipts.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": ["pi-package", "opencode-plugin", "context-compaction"],
   "files": [
     "harness/pi",
