@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import random
 import re
@@ -212,23 +213,19 @@ def _py_compact(core_input: dict) -> dict:
     return py_compact(core_input)
 
 
-def _run_core(core_input: dict, core_path: str | None, *,
-              require_core: bool = False,
-              core_timeout: float = 300.0) -> tuple[dict, str, str | None]:
-    """Run Blood when healthy; otherwise fall back to the parity Python core.
-
-    Returns (result_dict, core_engine, fallback_reason). When require_core=True,
-    any Blood binary absence or failure raises RuntimeError instead of falling back.
-    """
+def _invoke_core(payload_text: str, core_path: str | None, *,
+                 require_core: bool = False,
+                 core_timeout: float = 300.0) -> tuple[object | None, str | None]:
+    """Run compact-core once. Return (parsed_json_or_None, failure_reason_or_None)."""
     if not core_path or not os.path.isfile(core_path):
         if require_core:
             raise RuntimeError(f"compact-core binary not found: {core_path}")
-        return _py_compact(core_input), "python", "binary_absent"
+        return None, "binary_absent"
 
     if not os.access(core_path, os.X_OK):
         if require_core:
             raise RuntimeError(f"compact-core binary is not executable: {core_path}")
-        return _py_compact(core_input), "python", "not_executable"
+        return None, "not_executable"
 
     child_env = {
         k: v for k, v in os.environ.items() if k != "OPENROUTER_API_KEY"
@@ -236,7 +233,7 @@ def _run_core(core_input: dict, core_path: str | None, *,
     try:
         proc = subprocess.run(
             [core_path],
-            input=json.dumps(core_input),
+            input=payload_text,
             capture_output=True,
             text=True,
             timeout=core_timeout,
@@ -245,26 +242,117 @@ def _run_core(core_input: dict, core_path: str | None, *,
     except subprocess.TimeoutExpired as exc:
         if require_core:
             raise RuntimeError(f"compact-core timed out after {core_timeout}s") from exc
-        return _py_compact(core_input), "python", "timeout"
+        return None, "timeout"
     except OSError as exc:
         if require_core:
             raise RuntimeError(f"compact-core exec error: {exc}") from exc
-        return _py_compact(core_input), "python", "exec_error"
+        return None, "exec_error"
 
     if proc.returncode != 0:
         if require_core:
             raise RuntimeError(
                 f"compact-core exited {proc.returncode}: {proc.stderr[:300]}")
-        return _py_compact(core_input), "python", f"nonzero_exit_{proc.returncode}"
+        return None, f"nonzero_exit_{proc.returncode}"
 
     try:
-        parsed = json.loads(proc.stdout)
+        return json.loads(proc.stdout), None
+    except json.JSONDecodeError as exc:
+        if require_core:
+            raise RuntimeError(f"compact-core malformed output: {exc}") from exc
+        return None, "malformed_output"
+
+
+def _run_core(core_input: dict, core_path: str | None, *,
+              require_core: bool = False,
+              core_timeout: float = 300.0) -> tuple[dict, str, str | None]:
+    """Run Blood when healthy; otherwise fall back to the parity Python core.
+
+    Returns (result_dict, core_engine, fallback_reason). When require_core=True,
+    any Blood binary absence or failure raises RuntimeError instead of falling back.
+    """
+    parsed, reason = _invoke_core(
+        json.dumps(core_input), core_path,
+        require_core=require_core, core_timeout=core_timeout)
+    if parsed is None:
+        return _py_compact(core_input), "python", reason
+
+    try:
         _validate_core_output(parsed, core_input.get("spans", []))
         return parsed, "blood", None
     except (json.JSONDecodeError, ValueError) as exc:
         if require_core:
             raise RuntimeError(f"compact-core malformed output: {exc}") from exc
         return _py_compact(core_input), "python", "malformed_output"
+
+
+def _run_core_offline(core_input: dict, core_path: str | None, *,
+                      require_core: bool = False,
+                      core_timeout: float = 300.0,
+                      serialized: str | None = None,
+                      pre_stats: dict | None = None
+                      ) -> tuple[dict | None, str | None, str | None]:
+    """Run Blood's native offline path. Returns (output, engine, failure_reason)."""
+    parsed, reason = _invoke_core(
+        serialized if serialized is not None else json.dumps(core_input),
+        core_path, require_core=require_core, core_timeout=core_timeout)
+    if parsed is None:
+        return None, None, reason
+    try:
+        _validate_offline_output(parsed, core_input.get("spans", []), pre_stats)
+        return parsed, "blood", None
+    except (json.JSONDecodeError, ValueError) as exc:
+        if require_core:
+            raise RuntimeError(f"compact-core malformed output: {exc}") from exc
+        return None, None, "malformed_output"
+
+
+def _validate_offline_output(parsed: object, input_spans: list[dict],
+                             pre_stats: dict | None) -> None:
+    _validate_core_output(parsed, input_spans)
+    assert isinstance(parsed, dict)
+    for key in ("prefilter", "narrowing", "pins"):
+        if not isinstance(parsed.get(key), dict):
+            raise ValueError(f"missing or invalid compact-core offline key: {key}")
+    if pre_stats is not None and parsed["prefilter"] != pre_stats:
+        raise ValueError("compact-core prefilter stats do not match Python prefilter")
+
+    narrowing = parsed["narrowing"]
+    for key in ("borderline_in", "to_scorer", "decided_locally",
+                "exempt_load_markers", "scorer_share_of_all",
+                "scorer_share_of_borderline"):
+        if key not in narrowing:
+            raise ValueError(f"missing compact-core narrowing key: {key}")
+    pins = parsed["pins"]
+    for key in ("pin_share", "pin_cap_tokens", "tail_tokens",
+                "pin_tokens_before", "pin_tokens_after", "pin_count",
+                "demoted_count", "demoted_tokens", "demoted_ids", "by_source"):
+        if key not in pins:
+            raise ValueError(f"missing compact-core pins key: {key}")
+    if (not isinstance(pins["demoted_ids"], list)
+            or not isinstance(pins["by_source"], dict)):
+        raise ValueError("invalid compact-core pins lists")
+
+    expected_ids = [str(sp["id"]) for sp in input_spans]
+    expected_set = set(expected_ids)
+    to_scorer_ids = parsed.get("to_scorer_ids")
+    if (not isinstance(to_scorer_ids, list)
+            or not all(isinstance(sid, str) for sid in to_scorer_ids)
+            or len(set(to_scorer_ids)) != len(to_scorer_ids)
+            or not set(to_scorer_ids).issubset(expected_set)):
+        raise ValueError("missing or invalid compact-core offline key: to_scorer_ids")
+
+    scores = parsed.get("scores")
+    if not isinstance(scores, dict) or set(scores) != expected_set:
+        raise ValueError("missing or invalid compact-core offline key: scores")
+    for span_id, pair in scores.items():
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            raise ValueError(f"invalid compact-core score pair for {span_id}")
+        for value in pair:
+            if (isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                    or not math.isfinite(value)
+                    or value < 0 or value > 1):
+                raise ValueError(f"invalid compact-core score for {span_id}")
 
 
 def _validate_core_output(parsed: object, input_spans: list[dict]) -> None:
@@ -566,10 +654,11 @@ def run_pipeline_spans(spans, highlight_text=HIGHLIGHT,
     """Adapter entry point: list[Span] in transcript order -> report.
 
     Fixed path (2026-12-26 corpus): split giant spans -> prefilter ->
-    narrow (hard band cap, local load capped below pin) -> full-text
-    gate on scorer band -> prescore -> pin budget cap -> Blood core
-    (with chunk guard and graceful Python fallback).
-    legacy=True reproduces pre-fix behavior for before/after measure.
+    native Blood offline fast path when eligible -> otherwise narrow
+    (hard band cap, local load capped below pin) -> full-text gate on
+    scorer band -> prescore -> pin budget cap -> Blood core (with chunk
+    guard and graceful Python fallback). legacy=True reproduces pre-fix
+    behavior for before/after measure.
     Report is JSON-safe except decisions; no span text unless include_text=True.
     """
     scorer = scorer or HeuristicScorer()
@@ -586,71 +675,169 @@ def run_pipeline_spans(spans, highlight_text=HIGHLIGHT,
     t0 = time.perf_counter()
     pre = prefilter(spans, tail_keep=tail_keep)
     timings["prefilter_ms"] = (time.perf_counter() - t0) * 1000
-
-    narrow_stats = None
-    to_score = pre.borderline
-    if narrow_share is not None:
-        t0 = time.perf_counter()
-        narrowed = narrow(pre.borderline, highlight_text,
-                          target_share=narrow_share, legacy=legacy)
-        timings["narrow_ms"] = (time.perf_counter() - t0) * 1000
-        to_score = narrowed.to_scorer
-        narrow_stats = narrowed.stats(len(spans))
-
-    t0 = time.perf_counter()
-    gated = [gate_span(s) for s in to_score]
-    timings["redaction_gate_ms"] = (time.perf_counter() - t0) * 1000
-    flagged = sum(1 for g in gated if g.sensitivity != "none")
-
-    t0 = time.perf_counter()
-    # Redaction-flagged spans are scored locally, never sent to a model.
-    local_ids = {s.id for s, g in zip(to_score, gated)
-                 if g.sensitivity != "none"}
-    remote_spans = [s for s in to_score if s.id not in local_ids]
-    local_spans = [s for s in to_score if s.id in local_ids]
-    # Only score redacted spans here; remote_spans make the same heuristic
-    # pass inside prescore, so scoring all of to_score duplicated the work.
-    heuristic_scores = (HeuristicScorer().score(
-        local_spans, highlight_text).scores if local_spans else {})
-    score_stats = prescore(remote_spans, highlight_text, scorer, cache)
-    for s in local_spans:
-        s.relevance, s.load_bearing = heuristic_scores[s.id]
-        cache.put(s, score_stats["highlight_version"], s.relevance,
-                  s.load_bearing, "heuristic-local")
-    if local_spans:
-        cache.save()
-    score_stats["local_scored"] = len(local_spans)
-    score_stats["spans"] = len(to_score)
-    timings["scoring_ms"] = (time.perf_counter() - t0) * 1000
-    for s in to_score:
-        if (s.load_bearing or 0) >= 0.8 and "pin_source" not in s.meta:
-            s.meta["pin_source"] = score_stats["backend"]
+    pre_stats = pre.stats()
 
     if budget_tokens is not None:
         budget = max(1, int(budget_tokens))
     else:
         ratio = 0.25 if budget_ratio is None else float(budget_ratio)
         budget = max(1, int(tokens_before_raw * ratio))
-    pins = None
-    if not legacy:
-        t0 = time.perf_counter()
-        pins = enforce_pin_budget(spans, budget, tail_keep=tail_keep,
-                                  pin_share=pin_share)
-        timings["pin_budget_ms"] = (time.perf_counter() - t0) * 1000
 
-    t0 = time.perf_counter()
-    core_out, core_engine, core_fallback_reason, chunk_count = _run_core_with_chunk_guard(
-        spans,
-        budget,
-        tail_keep,
-        highlight_text,
-        core_path,
-        require_core=require_core,
-        core_timeout=core_timeout,
-        chunk_max_spans=chunk_max_spans,
-        chunk_max_bytes=chunk_max_bytes,
+    hl_version = highlight_version(highlight_text)
+    offline_fallback_reason = None
+    native_out = None
+    core_mode = None
+    can_native = (
+        not legacy
+        and isinstance(scorer, HeuristicScorer)
+        and narrow_share is not None
+        and not cache.corrupt_recovered
+        and not cache.has_backend_entries(
+            hl_version, ("heuristic", "heuristic-local"))
     )
-    timings["compact_core_ms"] = (time.perf_counter() - t0) * 1000
+    if can_native:
+        offline_payload = {
+            "mode": "offline",
+            "budget_tokens": budget,
+            "tail_keep": tail_keep,
+            "highlight_text": highlight_text,
+            "narrow_share": narrow_share,
+            "pin_share": pin_share,
+            "spans": [
+                {"id": sp.id, "kind": sp.kind, "text": sp.text,
+                 "token_est": int(sp.token_est)}
+                for sp in spans
+            ],
+        }
+        serialized = json.dumps(offline_payload)
+        if (len(spans) <= chunk_max_spans
+                and len(serialized.encode("utf-8")) <= chunk_max_bytes):
+            t0 = time.perf_counter()
+            native_out, native_engine, native_reason = _run_core_offline(
+                offline_payload, core_path,
+                require_core=require_core, core_timeout=core_timeout,
+                serialized=serialized, pre_stats=pre_stats)
+            elapsed_ms = (time.perf_counter() - t0) * 1000
+            if native_out is not None:
+                timings["compact_core_ms"] = elapsed_ms
+            else:
+                timings["offline_attempt_ms"] = elapsed_ms
+                offline_fallback_reason = native_reason
+
+    if native_out is not None:
+        core_out = native_out
+        core_engine = native_engine or "blood"
+        core_fallback_reason = None
+        core_mode = "offline"
+        chunk_count = 1
+
+        by_id = {sp.id: sp for sp in spans}
+        to_score = [by_id[sid] for sid in native_out["to_scorer_ids"]]
+        t0 = time.perf_counter()
+        gated = [gate_span(sp) for sp in to_score]
+        timings["redaction_gate_ms"] = (time.perf_counter() - t0) * 1000
+        flagged = sum(1 for g in gated if g.sensitivity != "none")
+        local_ids = {sp.id for sp, g in zip(to_score, gated)
+                     if g.sensitivity != "none"}
+        remote_spans = [sp for sp in to_score if sp.id not in local_ids]
+        local_spans = [sp for sp in to_score if sp.id in local_ids]
+
+        for sp in spans:
+            rel, load = native_out["scores"][sp.id]
+            sp.relevance, sp.load_bearing = float(rel), float(load)
+        heuristic_scores = {
+            sid: (native_out["scores"][sid][0],
+                  native_out["scores"][sid][1])
+            for sid in local_ids
+        }
+        score_stats = {
+            "spans": len(to_score),
+            "cache_hits": 0,
+            "scored_fresh": len(remote_spans),
+            "backend": "heuristic" if remote_spans else "cache",
+            "highlight_version": hl_version,
+            "flags": [],
+            "batch_stats": {},
+            "usage": {},
+            "attempts": [],
+            "model_scores": {},
+            "local_scored": len(local_spans),
+        }
+        for sp in to_score:
+            if (sp.load_bearing or 0) >= 0.8 and "pin_source" not in sp.meta:
+                sp.meta["pin_source"] = score_stats["backend"]
+
+        narrow_stats = native_out["narrowing"]
+        pins = native_out["pins"]
+        if (score_stats["backend"] == "cache"
+                and "heuristic" in pins.get("by_source", {})):
+            remapped = dict(pins["by_source"])
+            remapped["cache"] = remapped.pop("heuristic")
+            pins = {**pins, "by_source": remapped}
+        to_score_for_report = to_score
+    else:
+        narrow_stats = None
+        to_score = pre.borderline
+        if narrow_share is not None:
+            t0 = time.perf_counter()
+            narrowed = narrow(pre.borderline, highlight_text,
+                              target_share=narrow_share, legacy=legacy)
+            timings["narrow_ms"] = (time.perf_counter() - t0) * 1000
+            to_score = narrowed.to_scorer
+            narrow_stats = narrowed.stats(len(spans))
+
+        t0 = time.perf_counter()
+        gated = [gate_span(sp) for sp in to_score]
+        timings["redaction_gate_ms"] = (time.perf_counter() - t0) * 1000
+        flagged = sum(1 for g in gated if g.sensitivity != "none")
+
+        t0 = time.perf_counter()
+        # Redaction-flagged spans are scored locally, never sent to a model.
+        local_ids = {sp.id for sp, g in zip(to_score, gated)
+                     if g.sensitivity != "none"}
+        remote_spans = [sp for sp in to_score if sp.id not in local_ids]
+        local_spans = [sp for sp in to_score if sp.id in local_ids]
+        # Only score redacted spans here; remote_spans make the same heuristic
+        # pass inside prescore, so scoring all of to_score duplicated the work.
+        heuristic_scores = (HeuristicScorer().score(
+            local_spans, highlight_text).scores if local_spans else {})
+        score_stats = prescore(remote_spans, highlight_text, scorer, cache)
+        for sp in local_spans:
+            sp.relevance, sp.load_bearing = heuristic_scores[sp.id]
+            cache.put(sp, score_stats["highlight_version"], sp.relevance,
+                      sp.load_bearing, "heuristic-local")
+        if local_spans:
+            cache.save()
+        score_stats["local_scored"] = len(local_spans)
+        score_stats["spans"] = len(to_score)
+        timings["scoring_ms"] = (time.perf_counter() - t0) * 1000
+        for sp in to_score:
+            if (sp.load_bearing or 0) >= 0.8 and "pin_source" not in sp.meta:
+                sp.meta["pin_source"] = score_stats["backend"]
+
+        pins = None
+        if not legacy:
+            t0 = time.perf_counter()
+            pins = enforce_pin_budget(spans, budget, tail_keep=tail_keep,
+                                      pin_share=pin_share)
+            timings["pin_budget_ms"] = (time.perf_counter() - t0) * 1000
+
+        t0 = time.perf_counter()
+        core_out, core_engine, core_fallback_reason, chunk_count = _run_core_with_chunk_guard(
+            spans,
+            budget,
+            tail_keep,
+            highlight_text,
+            core_path,
+            require_core=require_core,
+            core_timeout=core_timeout,
+            chunk_max_spans=chunk_max_spans,
+            chunk_max_bytes=chunk_max_bytes,
+        )
+        timings["compact_core_ms"] = (time.perf_counter() - t0) * 1000
+        core_mode = "prescore" if core_engine == "blood" else "python"
+        to_score_for_report = to_score
+
     core_out["text"] = redact(core_out["text"]).text
     for tb in core_out.get("tombstones", []):
         tb["receipt"] = redact(tb["receipt"]).text
@@ -658,14 +845,14 @@ def run_pipeline_spans(spans, highlight_text=HIGHLIGHT,
     decisions = core_out["decisions"]
     kept_ids = {d["id"] for d in decisions if d["decision"] == "keep"}
     survival = {}
-    for kind in sorted({s.kind for s in spans}):
-        ks = [s for s in spans if s.kind == kind]
-        kept_k = sum(1 for s in ks if s.id in kept_ids)
+    for kind in sorted({sp.kind for sp in spans}):
+        ks = [sp for sp in spans if sp.kind == kind]
+        kept_k = sum(1 for sp in ks if sp.id in kept_ids)
         survival[kind] = {"total": len(ks), "kept": kept_k,
                           "kept_pct": round(kept_k / max(1, len(ks)), 4),
-                          "tokens": sum(s.token_est for s in ks),
-                          "kept_tokens": sum(s.token_est for s in ks
-                                             if s.id in kept_ids)}
+                          "tokens": sum(sp.token_est for sp in ks),
+                          "kept_tokens": sum(sp.token_est for sp in ks
+                                             if sp.id in kept_ids)}
     store_map = None
     if store is not None:
         t0 = time.perf_counter()
@@ -688,17 +875,20 @@ def run_pipeline_spans(spans, highlight_text=HIGHLIGHT,
     report = {
         "spans": len(spans), "spans_in": spans_in, "legacy": legacy,
         "core_engine": core_engine,
+        "core_mode": core_mode,
         "core_fallback_reason": core_fallback_reason,
+        "offline_fallback_reason": offline_fallback_reason,
         "chunked": chunk_count > 1,
         "chunk_count": chunk_count,
-        "prefilter": pre.stats(),
+        "prefilter": pre_stats,
         "redaction": {"borderline_gated": len(gated), "flagged": flagged,
                       "sensitivity_counts": _count_sensitivity(spans)},
         "scoring": score_stats, "backend": score_stats["backend"],
         "narrowing": narrow_stats,
         "scorer_band": {
-            "borderline": len(pre.borderline), "to_scorer": len(to_score),
-            "share": round(len(to_score) / max(1, len(pre.borderline)), 4)},
+            "borderline": len(pre.borderline),
+            "to_scorer": len(to_score_for_report),
+            "share": round(len(to_score_for_report) / max(1, len(pre.borderline)), 4)},
         "cache": cache.stats(),
         "budget_tokens": budget, "budget_ratio": budget_ratio,
         "budget_overshoot_tokens": overshoot,
@@ -721,7 +911,7 @@ def run_pipeline_spans(spans, highlight_text=HIGHLIGHT,
         "store_map": store_map,
         "timings": {k: round(v, 3) for k, v in timings.items()},
         "timings_ms": {k: round(v, 3) for k, v in timings.items()},
-        "highlight_version": highlight_version(highlight_text),
+        "highlight_version": hl_version,
     }
     if include_text:
         report["text"] = core_out["text"]

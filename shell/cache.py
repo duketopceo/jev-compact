@@ -133,6 +133,17 @@ class ScoreCache:
         for old_key in list(self._store.keys())[:excess]:
             self._store.pop(old_key, None)
 
+    def has_backend_entries(self, hl_version: str,
+                            backends: tuple[str, ...] | list[str]) -> bool:
+        """Return True when any stored entry matches this highlight and backend."""
+        wanted = set(backends)
+        for key in self._store:
+            parts = key.rsplit(":", 2)
+            if (len(parts) == 3 and parts[1] == hl_version
+                    and parts[2] in wanted):
+                return True
+        return False
+
     def stats(self) -> dict:
         total = self.hits + self.misses
         return {

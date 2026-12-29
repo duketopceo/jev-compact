@@ -3,7 +3,7 @@
 // Output: decisions JSON. No network, no keys, no redaction.
 namespace compact_core
 
-fn run_range(spans: Vec<support.Span>, run: Vec<u64>) -> str {
+fn run_range(spans: [support.Span], run: [u64]) -> str {
     if run.len() == 1 {
         spans[run[0]].id.clone()
     } else {
@@ -11,7 +11,7 @@ fn run_range(spans: Vec<support.Span>, run: Vec<u64>) -> str {
     }
 }
 
-fn make_receipt(spans: Vec<support.Span>, run: Vec<u64>) -> str {
+fn make_receipt(spans: [support.Span], run: [u64]) -> str {
     let kinds: Vec<str> = []
     for j in run.clone() {
         if !kinds.contains(spans[j].kind) {
@@ -26,10 +26,10 @@ fn make_receipt(spans: Vec<support.Span>, run: Vec<u64>) -> str {
             break
         }
     }
-    "[[${run_range(spans, run.clone())} tombstoned · ${run.clone().len()} span(s) · ${std.text.join(kinds, ",")} · begins: ${first}]]"
+    "[[${run_range(spans, run)} tombstoned · ${run.len()} span(s) · ${std.text.join(kinds, ",")} · begins: ${first}]]"
 }
 
-fn tombstone_obj(spans: Vec<support.Span>, run: Vec<u64>, receipt: str) -> std.json.Value {
+fn tombstone_obj(spans: [support.Span], run: [u64], receipt: str) -> std.json.Value {
     let o = std.json.object()
     o.push("range", support.str_value(run_range(spans, run)))
     o.push("receipt", support.str_value(receipt))
@@ -82,14 +82,15 @@ fn run_prescore(root: std.json.Value)
         },
         _ => fail support.BadInput.Bad,
     }
-    compact_scored(spans, budget, tail_keep, highlight, .None, .None, .None, .None)
+    compact_scored(spans, budget, tail_keep, highlight, .None, .None, .None, .None, .None)
 }
 
 pub fn compact_scored(spans_in: Vec<support.Span>, budget: u64, tail_keep: u64,
                       highlight: str, prefilter_stats: Option<std.json.Value>,
                       narrowing_stats: Option<std.json.Value>,
                       pins_stats: Option<std.json.Value>,
-                      scores: Option<std.json.Value>) -> std.json.Value {
+                      scores: Option<std.json.Value>,
+                      to_scorer_ids: Option<Vec<str>>) -> std.json.Value {
     let spans = spans_in
     let n = spans.len()
     let tokens_before: u64 = 0
@@ -145,13 +146,15 @@ pub fn compact_scored(spans_in: Vec<support.Span>, budget: u64, tail_keep: u64,
     let run: Vec<u64> = []
     let tokens_after: u64 = header_tokens
 
+    let spans_view = spans.view_of()
     for i in 0..n {
         let sp = spans[i].clone()
         if sp.keep && !sp.text.trim().is_empty() {
             if run.len() > 0 {
-                let receipt = make_receipt(spans.clone(), run.clone())
+                let run_view = run.view_of()
+                let receipt = make_receipt(spans_view, run_view)
                 body.push(receipt.clone())
-                tombstones.push(tombstone_obj(spans.clone(), run.clone(), receipt))
+                tombstones.push(tombstone_obj(spans_view, run_view, receipt))
                 for j in run {
                     dropped_ids.push(spans[j].id.clone())
                 }
@@ -166,9 +169,10 @@ pub fn compact_scored(spans_in: Vec<support.Span>, budget: u64, tail_keep: u64,
         }
     }
     if run.len() > 0 {
-        let receipt = make_receipt(spans.clone(), run.clone())
+        let run_view = run.view_of()
+        let receipt = make_receipt(spans_view, run_view)
         body.push(receipt.clone())
-        tombstones.push(tombstone_obj(spans.clone(), run.clone(), receipt))
+        tombstones.push(tombstone_obj(spans_view, run_view, receipt))
         for j in run {
             dropped_ids.push(spans[j].id.clone())
         }
@@ -244,6 +248,10 @@ pub fn compact_scored(spans_in: Vec<support.Span>, budget: u64, tail_keep: u64,
     }
     match scores {
         .Some(v) => out.push("scores", v),
+        .None => {},
+    }
+    match to_scorer_ids {
+        .Some(v) => out.push("to_scorer_ids", support.str_list(v)),
         .None => {},
     }
     out.finish()
