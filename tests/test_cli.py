@@ -174,3 +174,16 @@ def test_corrupt_store_reports_clean_error(tmp_path):
         assert r.returncode == 2, (args, r.stdout, r.stderr)
         assert "Traceback" not in r.stderr
         assert "cannot open tombstone store" in r.stderr
+
+
+def test_stdin_with_invalid_utf8_bytes_is_sanitized(tmp_path):
+    store = tmp_path / "tombstones.db"
+    payload = b'{"role":"user","content":"bad \xff byte then a longer question about deployment"}\n'
+    r = subprocess.run(
+        [sys.executable, "-m", "jev_compact", "compact", "--stdin",
+         "--store", str(store), "--scorer", "heuristic", "--budget", "10"],
+        input=payload, capture_output=True, cwd=str(tmp_path), env=ENV,
+    )
+    assert r.returncode == 0, r.stderr
+    assert b"Traceback" not in r.stderr
+    assert "\ufffd".encode("utf-8") in r.stdout

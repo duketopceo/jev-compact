@@ -51,6 +51,9 @@ class CliError(Exception):
     pass
 
 
+_SURROGATES = re.compile(r"[\ud800-\udfff]")
+
+
 def project_id(cwd: str) -> str:
     resolved = os.path.abspath(os.path.expanduser(cwd))
     name = re.sub(r"[^a-z0-9_-]+", "-",
@@ -83,6 +86,10 @@ def _events_to_shell_spans(events: list[dict[str, Any]]) -> tuple[list[ShellSpan
 
 def _read_stdin_events() -> tuple[list[dict[str, Any]], str]:
     text = sys.stdin.read()
+    # stdin uses surrogateescape for invalid bytes; normalize before JSON and
+    # hashing so malformed input cannot leak stray surrogates.
+    if _SURROGATES.search(text):
+        text = _SURROGATES.sub("\ufffd", text)
     stripped = text.lstrip()
     records: list[Any] = []
     try:
