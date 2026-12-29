@@ -1005,13 +1005,16 @@ def _package_changes(
         action = "none"
     else:
         action = "add"
-    changes.append({
+    change = {
         "harness": name,
         "config": str(spec.settings_path),
         "package": package,
         "action": action,
         "component": "package",
-    })
+    }
+    if action == "none":
+        change["detail"] = "already configured"
+    changes.append(change)
     return changes
 
 
@@ -1045,7 +1048,7 @@ def _mcp_json_changes(
     else:
         action = "none"
     changes = _planned_mcp_removal(name, path, record)
-    changes.append({
+    change: dict[str, Any] = {
         "harness": name,
         "config": str(path),
         "package": f"mcp:{MCP_KEY}",
@@ -1054,7 +1057,13 @@ def _mcp_json_changes(
         "kind": "json",
         "container": container_name,
         "entry": entry,
-    })
+    }
+    if action == "none":
+        change["detail"] = (
+            "already configured" if current == entry
+            else "existing entry differs; left untouched"
+        )
+    changes.append(change)
     return changes
 
 
@@ -1073,13 +1082,14 @@ def _mcp_cli_changes(
         and previous.get("harness") == name
         and previous.get("config") == str(path)
     )
+    matches = _cli_mcp_matches(spec) if present else False
     if not present:
         action = "add"
-    elif owned_same and not _cli_mcp_matches(spec):
+    elif owned_same and not matches:
         action = "add"
     else:
         action = "none"
-    return [{
+    change: dict[str, Any] = {
         "harness": name,
         "config": str(path),
         "package": f"mcp:{MCP_KEY}",
@@ -1088,7 +1098,15 @@ def _mcp_cli_changes(
         "kind": "cli",
         "command": spec["command"],
         "args": spec["args"],
-    }]
+    }
+    if action == "none":
+        if not matches:
+            change["detail"] = "existing entry differs; left untouched"
+        elif owned_same:
+            change["detail"] = "already configured"
+        else:
+            change["detail"] = "already configured (not managed)"
+    return [change]
 
 
 def _hook_json_changes(
@@ -1159,7 +1177,7 @@ def _plugin_changes(
         action = "none"
     else:
         action = "add"
-    return [{
+    change = {
         "harness": name,
         "config": str(home / ".claude" / "settings.json"),
         "package": f"plugin:{PLUGIN_ID}",
@@ -1168,7 +1186,10 @@ def _plugin_changes(
         "marketplace": PLUGIN_MARKETPLACE,
         "plugin": PLUGIN_ID,
         "add_marketplace": not state["marketplace_installed"],
-    }]
+    }
+    if action == "none":
+        change["detail"] = "already configured"
+    return [change]
 
 
 def plan(
@@ -1700,7 +1721,8 @@ def _uninstall_locked(home: Path, harness: str, *, dry_run: bool) -> str:
                 if _component_hooks_file_present(component):
                     changed = True
             elif component_name == "plugin":
-                changed = True
+                if _component_plugin_present(component, env):
+                    changed = True
         return "remove" if changed else "unchanged"
 
     txn = _Transaction()

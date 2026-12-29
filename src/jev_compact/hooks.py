@@ -6,8 +6,10 @@ the default store. SessionStart only emits a bounded receipt pointer.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import shlex
 import sqlite3
 import subprocess
@@ -18,6 +20,7 @@ from typing import Any
 from . import config as runtime_config
 
 MAX_PREVIEW = 12
+_SAFE_SESSION_ID = re.compile(r"[^A-Za-z0-9._-]")
 
 
 def _first(data: dict[str, Any], *keys: str) -> str | None:
@@ -46,9 +49,12 @@ def _hook_timeout() -> float:
 
 
 def _session_dir(session_id: str) -> str:
-    safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in session_id)
-    safe = safe.strip(".") or "session"
-    return safe[:128]
+    sid = str(session_id or "unknown")
+    safe = _SAFE_SESSION_ID.sub("_", sid)[:128]
+    if safe in ("", ".", "..") or safe != sid:
+        digest = hashlib.sha256(sid.encode("utf-8", "replace")).hexdigest()[:16]
+        safe = (safe.strip(".") or "session") + "-" + digest
+    return safe
 
 
 def precompact(harness: str) -> None:
@@ -76,18 +82,26 @@ def precompact(harness: str) -> None:
         harness,
         "--json",
     ]
+    debug = bool(os.environ.get("KEEP_RECEIPTS_HOOK_DEBUG"))
     try:
-        subprocess.run(
+        result = subprocess.run(
             command,
             cwd=cwd if cwd and Path(cwd).is_dir() else None,
             env=dict(os.environ),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=None if debug else subprocess.DEVNULL,
             timeout=_hook_timeout(),
             check=False,
         )
-    except (OSError, subprocess.TimeoutExpired):
+        if debug and result.returncode != 0:
+            print(
+                f"keep-receipts hook: compact exited {result.returncode}",
+                file=sys.stderr,
+            )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        if debug:
+            print(f"keep-receipts hook: compact failed: {exc}", file=sys.stderr)
         return
 
     state = runtime_config.state_dir() / "sessions" / _session_dir(session_id)

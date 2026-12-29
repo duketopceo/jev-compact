@@ -145,6 +145,8 @@ def main():
         db_path,
         "--session",
         session_id,
+        "--harness",
+        "claude_code",
         "--json",
     ]
     rc, stdout, _stderr = _run_cli_with_pg_cleanup(cmd, _hook_timeout())

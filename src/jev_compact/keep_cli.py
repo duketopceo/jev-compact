@@ -626,8 +626,12 @@ def _setup_harnesses(args: argparse.Namespace) -> int:
             {"applied": not dry_run, "changes": changes}, indent=2))
         return 0
     for change in changes:
-        print(f"{change['harness']}: {change['action']} {change['package']} "
-              f"-> {change['config']}")
+        line = (f"{change['harness']}: {change['action']} {change['package']} "
+                f"-> {change['config']}")
+        detail = change.get("detail")
+        if isinstance(detail, str) and detail:
+            line += f" ({detail})"
+        print(line)
     if dry_run:
         print("dry run; pass --apply to make these changes")
     return 0
@@ -665,12 +669,25 @@ def _status(args: argparse.Namespace) -> int:
 
 
 def _uninstall(args: argparse.Namespace) -> int:
+    names: list[str] = list(harness_setup.SUPPORTED) if args.all else []
+    for name in args.harness or []:
+        if name not in names:
+            names.append(name)
+    if not names:
+        raise CliError("no harness selected; pass --harness or --all")
+    results: dict[str, str] = {}
     try:
-        result = harness_setup.uninstall(
-            Path.home(), args.harness, dry_run=args.dry_run)
+        for name in names:
+            results[name] = harness_setup.uninstall(
+                Path.home(), name, dry_run=args.dry_run)
     except harness_setup.SetupError as exc:
         raise CliError(str(exc)) from exc
-    print(f"{args.harness}: {result}")
+    if args.json:
+        print(json.dumps(
+            {"dry_run": bool(args.dry_run), "harnesses": results}, indent=2))
+        return 0
+    for name in names:
+        print(f"{name}: {results[name]}")
     return 0
 
 
@@ -800,9 +817,12 @@ def _parser() -> argparse.ArgumentParser:
     st.add_argument("--json", action="store_true")
     st.set_defaults(func=_status)
 
-    un = sub.add_parser("uninstall", help="remove Keep Receipts from one harness")
-    un.add_argument("--harness", required=True, choices=harness_setup.SUPPORTED)
+    un = sub.add_parser("uninstall", help="remove Keep Receipts from harness configs")
+    un.add_argument("--harness", action="append", choices=harness_setup.SUPPORTED,
+                    default=None, help="harness to uninstall (repeatable)")
+    un.add_argument("--all", action="store_true", help="uninstall every supported harness")
     un.add_argument("--dry-run", action="store_true")
+    un.add_argument("--json", action="store_true")
     un.set_defaults(func=_uninstall)
 
     sub.add_parser("mcp", help="serve tombstone restore over MCP (mcp serve --store PATH)")

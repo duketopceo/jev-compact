@@ -106,6 +106,14 @@ def test_precompact_to_sessionstart_to_mcp_restore_loop(tmp_path: Path):
     first_tid = idx["tombstones"][0]["id"]
     assert first_tid.startswith("tsb_")
 
+    store = TombstoneStore(state_dir / "tombstones.db", project="default")
+    try:
+        listed = store.list()
+        assert listed["total"] >= 1
+        assert {row["harness"] for row in listed["results"]} == {"claude_code"}
+    finally:
+        store.close()
+
     # 2. SessionStart(compact) reinjects capped receipt preview referencing real receipt IDs
     ss = _run_hook(
         "sessionstart.py",

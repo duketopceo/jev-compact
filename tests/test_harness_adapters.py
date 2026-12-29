@@ -697,3 +697,75 @@ def test_cli_add_failure_leaves_hooks_and_ledger_unchanged(tmp_path, name, relat
     if name == "codex":
         config = home / ".codex" / "config.toml"
         assert not config.exists() or "keep-receipts" not in config.read_text()
+
+
+def test_hook_session_dir_hashes_colliding_session_ids(tmp_path):
+    from jev_compact.hooks import _session_dir
+
+    first = _session_dir("team/a")
+    second = _session_dir("team?a")
+    assert first != second
+    assert first.startswith("team_a-")
+    assert second.startswith("team_a-")
+    assert _session_dir(".").startswith("session-")
+    assert _session_dir("") == "unknown"
+
+
+def test_hook_debug_flag_surfaces_compact_failures(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    state = tmp_path / "state"
+    bad = tmp_path / "broken.json"
+    bad.write_text("[{not json", encoding="utf-8")
+    payload = json.dumps({
+        "session_id": "sess-debug",
+        "transcript_path": str(bad),
+        "cwd": str(tmp_path),
+    })
+    quiet_env = _env(
+        home, KEEP_RECEIPTS_STATE_DIR=str(state),
+        KEEP_RECEIPTS_LIVE_SCORING="false",
+    )
+    quiet = _run("hook", "precompact", "--harness", "codex",
+                 home=home, env=quiet_env, stdin=payload)
+    assert quiet.returncode == 0
+    assert quiet.stdout == ""
+    assert quiet.stderr == ""
+    debug_env = _env(
+        home, KEEP_RECEIPTS_STATE_DIR=str(state),
+        KEEP_RECEIPTS_LIVE_SCORING="false", KEEP_RECEIPTS_HOOK_DEBUG="1",
+    )
+    loud = _run("hook", "precompact", "--harness", "codex",
+                home=home, env=debug_env, stdin=payload)
+    assert loud.returncode == 0
+    assert loud.stdout == ""
+    assert "compact exited" in loud.stderr
+
+
+def test_uninstall_all_json_and_selector_errors(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    env = _env(home)
+    proc = _run("uninstall", "--all", "--dry-run", "--json", home=home, env=env)
+    assert proc.returncode == 0, proc.stderr
+    payload = json.loads(proc.stdout)
+    assert payload["dry_run"] is True
+    assert set(payload["harnesses"]) == set(setup.SUPPORTED)
+    assert set(payload["harnesses"].values()) == {"unchanged"}
+    missing = _run("uninstall", home=home, env=env)
+    assert missing.returncode == 2
+    assert "no harness selected" in missing.stderr
+
+
+def test_setup_dry_run_explains_untouched_conflicting_mcp_entry(tmp_path):
+    home = tmp_path / "home"
+    (home / ".cursor").mkdir(parents=True)
+    (home / ".cursor" / "mcp.json").write_text(json.dumps({
+        "mcpServers": {
+            "keep-receipts": {"command": "/custom/other-binary", "args": ["serve"]},
+        },
+    }), encoding="utf-8")
+    proc = _run("setup", "--harness", "cursor", home=home, env=_env(home))
+    assert proc.returncode == 0, proc.stderr
+    assert "cursor: none mcp:keep-receipts" in proc.stdout
+    assert "existing entry differs; left untouched" in proc.stdout
