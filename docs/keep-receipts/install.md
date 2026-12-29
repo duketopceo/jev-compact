@@ -18,6 +18,16 @@ are never persisted.
 
 ## Setup
 
+Install the released CLI on PATH, pinning the release version explicitly:
+
+```bash
+mise use -g github:duketopceo/keep-receipts@0.1.0
+keep-receipts --version
+```
+
+Mise's default 24-hour minimum release age can hide a freshly published release
+from `@latest`; pin the version or wait for eligibility.
+
 Preview every change without writing:
 
 ```bash

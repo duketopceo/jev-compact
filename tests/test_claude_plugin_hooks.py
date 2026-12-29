@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -59,6 +60,17 @@ def _sample_claude_transcript(path: Path) -> None:
         ]
     )
     path.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+
+
+def test_claude_plugin_has_square_listing_icon():
+    icon = REPO / "claude-plugin" / ".claude-plugin" / "icon.png"
+    assert icon.is_file()
+    data = icon.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    assert len(data) <= 2 * 1024 * 1024
+    width, height = struct.unpack(">II", data[16:24])
+    assert width == height
+    assert 512 <= width <= 2048
 
 
 def test_hooks_json_schema_and_status_messages():

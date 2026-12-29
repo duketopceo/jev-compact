@@ -7,14 +7,17 @@ Release `v0.1.0` is published. The active workflow is
 ## Install
 
 ```sh
-mise use -g github:duketopceo/keep-receipts
+mise use -g github:duketopceo/keep-receipts@0.1.0
 keep-receipts --help
 ```
 
-Pin a version (mise versions are the release tag without the `v`):
+Pin the version explicitly. Mise versions are the release tag without the `v`.
+Mise's default 24-hour minimum release age can hide a freshly published release
+from `@latest`; install the explicit version or wait for the release to age in.
+
+List available versions:
 
 ```sh
-mise use -g github:duketopceo/keep-receipts@0.1.0
 mise ls-remote github:duketopceo/keep-receipts
 ```
 
