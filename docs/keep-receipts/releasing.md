@@ -15,11 +15,15 @@
 4. Dry run without tagging: Actions -> release -> Run workflow with a
    throwaway version. It builds and packages but creates no release.
 
-Install once a release is published:
+Install once a release is published, pinning the version explicitly:
 
 ```sh
-mise use -g github:duketopceo/keep-receipts
+mise use -g github:duketopceo/keep-receipts@0.1.0
 ```
+
+Replace `0.1.0` with the released version; mise versions omit the leading `v`.
+Pin the version because mise's default 24-hour minimum release age can hide a
+freshly published release from `@latest`.
 
 Known gaps: Windows arm64 is omitted until a runner and Blood toolchain
 exist. The Blood installer script is fetched from the pinned commit used

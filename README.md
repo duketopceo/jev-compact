@@ -8,6 +8,16 @@ highlight, keeps what still matters verbatim, and tombstones the rest as
 one-line receipts restorable on demand. Formerly jev-compact; the Python
 package (`jev_compact`) and legacy `JEV_*` env vars still work.
 
+## Install
+
+```sh
+mise use -g github:duketopceo/keep-receipts@0.1.0
+keep-receipts --version
+```
+
+Pin the release version explicitly. Mise's default 24-hour minimum release age
+can hide a freshly published release from `@latest`.
+
 ## Stack
 
 - Python 3.11+ runtime, stdlib only.
@@ -162,4 +172,4 @@ auth, ownership, and removal details.
 - `docs/keep-receipts/install.md` — all-harness setup, capability matrix, auth, and removal
 - `docs/design.md` — current architecture notes
 - `onboarding/SKILL.md` — local setup/tuning agent skill
-- `packaging/README.md` — mise install contract (no release yet)
+- `packaging/README.md` — mise install and release assets
