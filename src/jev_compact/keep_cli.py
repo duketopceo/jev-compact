@@ -423,6 +423,10 @@ def _store_health(path: Path, project: str) -> tuple[bool, str]:
 
 
 def _doctor(args: argparse.Namespace) -> int:
+    if not args.json:
+        from .banner import print_banner as _print_banner
+
+        _print_banner()
     report = run_doctor(
         store_path=args.store, core_path=args.core or DEFAULT_CORE)
     key, key_source = _resolve_openrouter_key()
@@ -922,6 +926,12 @@ def main(argv: list[str] | None = None) -> int:
     if raw and raw[0] == "mcp":
         from mcp_restore.__main__ import main as mcp_main
         return mcp_main(raw[1:])
+    if not raw:
+        from .banner import print_banner as _print_banner
+
+        _print_banner()
+        _parser().print_help()
+        return 0
     args = _parser().parse_args(raw)
     try:
         return args.func(args)
