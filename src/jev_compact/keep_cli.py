@@ -316,6 +316,9 @@ def _list(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(result, indent=2))
         return 0
+    if not result["results"]:
+        print(f"no receipts stored for project {args.project}")
+        return 0
     for item in result["results"]:
         print(f"{item['id']}\t{item['kind']}\t{item['token_count']} tok\t{item['summary']}")
     return 0
@@ -340,6 +343,9 @@ def _search(args: argparse.Namespace) -> int:
         store.close()
     if args.json:
         print(json.dumps(result, indent=2))
+        return 0
+    if not result["results"]:
+        print(f"no receipts match: {args.query}")
         return 0
     for item in result["results"]:
         snippet = redact(item.get("snippet", "")).text
@@ -705,29 +711,42 @@ def _parser() -> argparse.ArgumentParser:
         prog="keep-receipts",
         description="Context compaction that keeps receipts: secure shell pipeline and tombstone restore.",
     )
-    ap.add_argument("--version", action="version", version=__version__)
+    ap.add_argument("--version", action="version", version=__version__,
+                    help="show program version and exit")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     c = sub.add_parser("compact", help="compact a transcript into kept spans and receipts")
     source = c.add_mutually_exclusive_group(required=True)
-    source.add_argument("--transcript", type=Path)
+    source.add_argument("--transcript", type=Path,
+                        help="transcript file (.json, .jsonl, .zst, or harness transcript)")
     source.add_argument("--stdin", action="store_true",
                         help="read generic NDJSON messages from stdin")
-    c.add_argument("--budget", type=int, default=None, help="absolute output token budget")
+    c.add_argument("--budget", type=int, default=None,
+                   help="absolute output token budget")
     c.add_argument("--budget-ratio", type=float, default=None,
                    help="output budget as a share of input tokens (default 0.25)")
-    c.add_argument("--pin-share", type=float, default=None)
-    c.add_argument("--narrow-share", type=float, default=None)
-    c.add_argument("--scorer", choices=["auto", "heuristic"], default="auto")
-    c.add_argument("--store", type=Path, default=_default_store())
-    c.add_argument("--project", default="default")
-    c.add_argument("--session", default=None, help="explicit session id for stored receipts")
-    c.add_argument("--cache", type=Path, default=None)
-    c.add_argument("--core", default=None, help="path to Blood compact-core binary")
+    c.add_argument("--pin-share", type=float, default=None,
+                   help="maximum share of budget reserved for pinned spans (default 0.6)")
+    c.add_argument("--narrow-share", type=float, default=None,
+                   help="share of borderline spans sent to the scorer (default 0.15)")
+    c.add_argument("--scorer", choices=["auto", "heuristic"], default="auto",
+                   help="auto uses the configured model when a key exists; heuristic stays offline")
+    c.add_argument("--store", type=Path, default=_default_store(),
+                   help="tombstone SQLite store path")
+    c.add_argument("--project", default="default",
+                   help="project namespace for stored receipts (default: default)")
+    c.add_argument("--session", default=None,
+                   help="explicit session id for stored receipts")
+    c.add_argument("--cache", type=Path, default=None,
+                   help="score-cache JSON path")
+    c.add_argument("--core", default=None,
+                   help="path to Blood compact-core binary")
     c.add_argument("--require-core", action="store_true",
                    help="fail instead of falling back to Python core if Blood binary fails")
-    c.add_argument("--out", type=Path, default=None)
-    c.add_argument("--json", action="store_true")
+    c.add_argument("--out", type=Path, default=None,
+                   help="write compacted text to this file instead of stdout")
+    c.add_argument("--json", action="store_true",
+                   help="print the full report as JSON")
     c.add_argument("--hook", action="store_true",
                    help="print compact JSON for harness hooks")
     c.add_argument("--harness", default="unknown",
@@ -735,111 +754,165 @@ def _parser() -> argparse.ArgumentParser:
     c.set_defaults(func=_compact)
 
     w = sub.add_parser("warm", help="pre-score borderline spans into score-cache without compacting")
-    w.add_argument("--transcript", type=Path, required=True)
-    w.add_argument("--narrow-share", type=float, default=None)
-    w.add_argument("--scorer", choices=["auto", "heuristic"], default="auto")
-    w.add_argument("--store", type=Path, default=_default_store())
-    w.add_argument("--cache", type=Path, default=None)
-    w.add_argument("--json", action="store_true")
+    w.add_argument("--transcript", type=Path, required=True,
+                   help="transcript file to pre-score")
+    w.add_argument("--narrow-share", type=float, default=None,
+                   help="share of borderline spans sent to the scorer (default 0.15)")
+    w.add_argument("--scorer", choices=["auto", "heuristic"], default="auto",
+                   help="auto uses the configured model when a key exists; heuristic stays offline")
+    w.add_argument("--store", type=Path, default=_default_store(),
+                   help="store path whose directory holds the score cache")
+    w.add_argument("--cache", type=Path, default=None,
+                   help="score-cache JSON path")
+    w.add_argument("--json", action="store_true",
+                   help="print warm statistics as JSON")
     w.set_defaults(func=_warm)
 
     r = sub.add_parser("restore", help="restore tombstone text by receipt id")
     r.add_argument("ids", nargs="+", help="one to ten tombstone ids")
-    r.add_argument("--store", type=Path, default=_default_store())
-    r.add_argument("--project", default="default")
-    r.add_argument("--max-tokens", type=int, default=4000)
-    r.add_argument("--offset", type=int, default=0)
-    r.add_argument("--json", action="store_true")
+    r.add_argument("--store", type=Path, default=_default_store(),
+                   help="tombstone SQLite store path")
+    r.add_argument("--project", default="default",
+                   help="project namespace for receipts (default: default)")
+    r.add_argument("--max-tokens", type=int, default=4000,
+                   help="maximum tokens returned per receipt (default 4000)")
+    r.add_argument("--offset", type=int, default=0,
+                   help="character offset into restored text (default 0)")
+    r.add_argument("--json", action="store_true",
+                   help="print restored receipts as JSON")
     r.set_defaults(func=_restore)
 
     ls = sub.add_parser("list", help="list tombstone receipts")
-    ls.add_argument("--store", type=Path, default=_default_store())
-    ls.add_argument("--project", default="default")
-    ls.add_argument("--session", default=None)
-    ls.add_argument("--harness", default=None)
-    ls.add_argument("--limit", type=int, default=20)
-    ls.add_argument("--offset", type=int, default=0)
-    ls.add_argument("--json", action="store_true")
+    ls.add_argument("--store", type=Path, default=_default_store(),
+                    help="tombstone SQLite store path")
+    ls.add_argument("--project", default="default",
+                    help="project namespace for receipts (default: default)")
+    ls.add_argument("--session", default=None,
+                    help="only receipts from this session id")
+    ls.add_argument("--harness", default=None,
+                    help="only receipts from this harness")
+    ls.add_argument("--limit", type=int, default=20,
+                    help="maximum receipts to show (default 20)")
+    ls.add_argument("--offset", type=int, default=0,
+                    help="number of receipts to skip (default 0)")
+    ls.add_argument("--json", action="store_true",
+                    help="print receipts as JSON")
     ls.set_defaults(func=_list)
 
     se = sub.add_parser("search", help="search tombstone receipts")
-    se.add_argument("query")
-    se.add_argument("--store", type=Path, default=_default_store())
-    se.add_argument("--project", default="default")
-    se.add_argument("--session", default=None)
-    se.add_argument("--harness", default=None)
+    se.add_argument("query", help="search terms")
+    se.add_argument("--store", type=Path, default=_default_store(),
+                    help="tombstone SQLite store path")
+    se.add_argument("--project", default="default",
+                    help="project namespace for receipts (default: default)")
+    se.add_argument("--session", default=None,
+                    help="only receipts from this session id")
+    se.add_argument("--harness", default=None,
+                    help="only receipts from this harness")
     se.add_argument("--all-projects", action="store_true",
                     help="opt-in cross-project search (requires config)")
-    se.add_argument("--limit", type=int, default=10)
-    se.add_argument("--snippet-chars", type=int, default=200)
-    se.add_argument("--json", action="store_true")
+    se.add_argument("--limit", type=int, default=10,
+                    help="maximum receipts to show (default 10)")
+    se.add_argument("--snippet-chars", type=int, default=200,
+                    help="maximum snippet characters per result (default 200)")
+    se.add_argument("--json", action="store_true",
+                    help="print search results as JSON")
     se.set_defaults(func=_search)
 
     cfg = sub.add_parser("config", help="inspect or validate keep-receipts configuration")
     cfg_sub = cfg.add_subparsers(dest="config_cmd", required=True)
     cfg_show = cfg_sub.add_parser("show", help="show effective resolved configuration")
-    cfg_show.add_argument("--json", action="store_true")
+    cfg_show.add_argument("--json", action="store_true",
+                          help="print configuration and sources as JSON")
     cfg_show.set_defaults(func=_config_show)
     cfg_val = cfg_sub.add_parser("validate", help="validate configuration file and env")
-    cfg_val.add_argument("--json", action="store_true")
+    cfg_val.add_argument("--json", action="store_true",
+                         help="print validation results as JSON")
     cfg_val.set_defaults(func=_config_validate)
 
     st = sub.add_parser(
         "setup",
         help="initialize local config, or detect and register harnesses with --all/--harness",
     )
-    st.add_argument("--non-interactive", action="store_true")
-    st.add_argument("--budget-ratio", type=float, default=None)
-    st.add_argument("--pin-share", type=float, default=None)
-    st.add_argument("--narrow-share", type=float, default=None)
-    st.add_argument("--model-primary", default=None)
-    st.add_argument("--model-fallback", default=None)
+    st.add_argument("--non-interactive", action="store_true",
+                    help="accepted for scripts; config setup never prompts")
+    st.add_argument("--budget-ratio", type=float, default=None,
+                    help="config budget ratio (0 to 1, default 0.25)")
+    st.add_argument("--pin-share", type=float, default=None,
+                    help="config maximum pinned budget share (default 0.6)")
+    st.add_argument("--narrow-share", type=float, default=None,
+                    help="config scorer band share (default 0.15)")
+    st.add_argument("--model-primary", default=None,
+                    help="primary decision model alias or OpenRouter id")
+    st.add_argument("--model-fallback", default=None,
+                    help="fallback decision model alias or OpenRouter id")
     scoring_mode = st.add_mutually_exclusive_group()
-    scoring_mode.add_argument("--live-scoring", action="store_true")
-    scoring_mode.add_argument("--offline", action="store_true")
-    st.add_argument("--force", action="store_true")
-    st.add_argument("--all", action="store_true")
-    st.add_argument("--harness", action="append", choices=harness_setup.SUPPORTED)
+    scoring_mode.add_argument("--live-scoring", action="store_true",
+                              help="allow the configured decision model when a key exists")
+    scoring_mode.add_argument("--offline", action="store_true",
+                              help="force offline heuristic scoring")
+    st.add_argument("--force", action="store_true",
+                    help="replace existing config with defaults before applying flags")
+    st.add_argument("--all", action="store_true",
+                    help="select every supported harness")
+    st.add_argument("--harness", action="append", choices=harness_setup.SUPPORTED,
+                    help="harness to configure (repeatable)")
     st.add_argument("--package", default=None,
                     help="package source override (local path, Git spec, or npm package)")
-    st.add_argument("--dry-run", action="store_true")
+    st.add_argument("--dry-run", action="store_true",
+                    help="preview harness changes without writing")
     st.add_argument("--apply", action="store_true",
                     help="write harness registration changes")
-    st.add_argument("--store", type=Path, default=_default_store())
-    st.add_argument("--core", default=None)
-    st.add_argument("--json", action="store_true")
+    st.add_argument("--store", type=Path, default=_default_store(),
+                    help="store path for the config setup doctor check")
+    st.add_argument("--core", default=None,
+                    help="Blood compact-core path for the config setup doctor check")
+    st.add_argument("--json", action="store_true",
+                    help="print setup results as JSON")
     st.set_defaults(func=_setup)
 
     pid = sub.add_parser("project-id", help="print the project ID for a directory")
-    pid.add_argument("--cwd", type=Path, default=None)
+    pid.add_argument("--cwd", type=Path, default=None,
+                     help="directory to identify (default: current directory)")
     pid.set_defaults(func=_project_id)
 
     dr = sub.add_parser("doctor", help="check config, store, core, auth, and harnesses")
-    dr.add_argument("--store", type=Path, default=_default_store())
-    dr.add_argument("--project", default="default")
-    dr.add_argument("--core", default=None)
-    dr.add_argument("--json", action="store_true")
+    dr.add_argument("--store", type=Path, default=_default_store(),
+                    help="tombstone SQLite store path")
+    dr.add_argument("--project", default="default",
+                    help="project namespace for store checks")
+    dr.add_argument("--core", default=None,
+                    help="path to Blood compact-core binary")
+    dr.add_argument("--json", action="store_true",
+                    help="print checks as JSON")
     dr.set_defaults(func=_doctor)
 
     st = sub.add_parser("status", help="show install and store status")
-    st.add_argument("--store", type=Path, default=_default_store())
-    st.add_argument("--project", default="default")
-    st.add_argument("--json", action="store_true")
+    st.add_argument("--store", type=Path, default=_default_store(),
+                    help="tombstone SQLite store path")
+    st.add_argument("--project", default="default",
+                    help="project namespace for receipt counts")
+    st.add_argument("--json", action="store_true",
+                    help="print status as JSON")
     st.set_defaults(func=_status)
 
     un = sub.add_parser("uninstall", help="remove Keep Receipts from harness configs")
     un.add_argument("--harness", action="append", choices=harness_setup.SUPPORTED,
                     default=None, help="harness to uninstall (repeatable)")
     un.add_argument("--all", action="store_true", help="uninstall every supported harness")
-    un.add_argument("--dry-run", action="store_true")
-    un.add_argument("--json", action="store_true")
+    un.add_argument("--dry-run", action="store_true",
+                    help="preview removals without writing")
+    un.add_argument("--json", action="store_true",
+                    help="print removal results as JSON")
     un.set_defaults(func=_uninstall)
 
     sub.add_parser("mcp", help="serve tombstone restore over MCP (mcp serve --store PATH)")
 
     hk = sub.add_parser("hook", help="run a packaged harness lifecycle hook")
-    hk.add_argument("event", choices=["precompact", "sessionstart"])
-    hk.add_argument("--harness", default="unknown")
+    hk.add_argument("event", choices=["precompact", "sessionstart"],
+                    help="lifecycle event to handle")
+    hk.add_argument("--harness", default="unknown",
+                    help="source harness name")
     hk.set_defaults(func=_hook)
     return ap
 

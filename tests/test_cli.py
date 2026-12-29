@@ -187,3 +187,13 @@ def test_stdin_with_invalid_utf8_bytes_is_sanitized(tmp_path):
     assert r.returncode == 0, r.stderr
     assert b"Traceback" not in r.stderr
     assert "\ufffd".encode("utf-8") in r.stdout
+
+
+def test_empty_list_and_search_have_human_readable_output(tmp_path):
+    store = tmp_path / "tombstones.db"
+    listed = run_cli("list", "--store", str(store), cwd=tmp_path)
+    assert listed.returncode == 0, listed.stderr
+    assert "no receipts stored for project default" in listed.stdout
+    searched = run_cli("search", "missing", "--store", str(store), cwd=tmp_path)
+    assert searched.returncode == 0, searched.stderr
+    assert "no receipts match: missing" in searched.stdout

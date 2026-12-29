@@ -73,7 +73,9 @@ keep-receipts restore tsb_...        # receipt id from list/search/flags
 keep-receipts config show
 keep-receipts mcp serve --store ~/.local/state/keep-receipts/tombstones.db
 
-python -m pytest -q                  # all suites (including hammer & chaos)
+python -m pytest -q                  # Python suites (including hammer & chaos)
+npm ci                               # install Node test dependencies once
+node --test harness/tests/*.test.mjs # harness package tests
 ```
 
 Default store: `~/.local/state/keep-receipts/tombstones.db` (override with
