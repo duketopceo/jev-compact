@@ -26,7 +26,7 @@ try:
 except ImportError:  # pragma: no cover
     from spans import Span
 
-_TOKEN = re.compile(r"[a-z0-9][a-z0-9_./-]*")
+_TOKEN = re.compile(r"[a-z0-9][a-z0-9_./-]{2,}")
 _STOP = frozenset(
     "the and for with that this from are was were has have had not but "
     "you your our their its into over under then than when what which "
@@ -48,8 +48,7 @@ _IDENT = re.compile(
 
 
 def tokenize(text: str) -> list[str]:
-    return [t for t in _TOKEN.findall(text.lower())
-            if len(t) >= 3 and t not in _STOP]
+    return [t for t in _TOKEN.findall(text.lower()) if t not in _STOP]
 
 
 def _scan(text: str) -> str:
@@ -127,28 +126,36 @@ class BM25:
         self.avgdl = (sum(len(d) for d in docs) / self.n) if docs else 1.0
         self.tf = [Counter(doc) for doc in docs]
         df: Counter = Counter()
-        for doc in docs:
-            df.update(set(doc))
+        for counts in self.tf:
+            df.update(counts.keys())
         self.idf = {
             term: math.log(1 + (self.n - c + 0.5) / (c + 0.5))
             for term, c in df.items()
         }
 
-    def score(self, query_terms: list[str], doc_idx: int) -> float:
+    def _score_doc(self, query_terms: tuple[str, ...], doc_idx: int) -> float:
         doc = self.docs[doc_idx]
         if not doc or not query_terms:
             return 0.0
         tf = self.tf[doc_idx]
         dl = len(doc)
         total = 0.0
-        for term in set(query_terms):
+        k1, b, avgdl, idf_map = self.k1, self.b, max(1.0, self.avgdl), self.idf
+        norm_len = 1 - b + b * dl / avgdl
+        for term in query_terms:
             f = tf.get(term, 0)
             if not f:
                 continue
-            idf = self.idf.get(term, 0.0)
-            denom = f + self.k1 * (1 - self.b + self.b * dl / max(1.0, self.avgdl))
-            total += idf * f * (self.k1 + 1) / denom
+            idf = idf_map.get(term, 0.0)
+            total += idf * f * (k1 + 1) / (f + k1 * norm_len)
         return total
+
+    def score(self, query_terms: list[str], doc_idx: int) -> float:
+        return self._score_doc(tuple(set(query_terms)), doc_idx)
+
+    def score_all(self, query_terms: list[str]) -> list[float]:
+        unique = tuple(set(query_terms))
+        return [self._score_doc(unique, i) for i in range(len(self.docs))]
 
 
 @dataclass
@@ -190,7 +197,7 @@ def narrow(borderline: list[Span], highlight_text: str,
     docs = [tokenize(s.text) for s in borderline]
     bm25 = BM25(docs)
     query = tokenize(highlight_text)
-    raw = [bm25.score(query, i) for i in range(len(borderline))]
+    raw = bm25.score_all(query)
     hi = max(raw) if raw else 0.0
     norm = [r / hi if hi > 0 else 0.0 for r in raw]
     ordered = sorted(norm)

@@ -100,6 +100,12 @@ _TRIGGERS = {
     "google_api_key": ("AIza",),
     "jwt": ("eyJ",),
 }
+# Lowercase forms matched against the already-lowercased text; the
+# patterns themselves stay case-sensitive where required.
+_TRIGGERS_LOWER = {
+    kind: tuple(t.lower() for t in triggers)
+    for kind, triggers in _TRIGGERS.items()
+}
 _ASSIGN_TRIGGERS = ("key", "secret", "password", "passwd", "token",
                     "credential")
 
@@ -121,8 +127,8 @@ def redact(text: str) -> RedactionResult:
 
     out = text
     for kind, pat in _PATTERNS:
-        triggers = _TRIGGERS.get(kind, ())
-        if triggers and not any(t in low or t in text for t in triggers):
+        triggers = _TRIGGERS_LOWER.get(kind, ())
+        if triggers and not any(t in low for t in triggers):
             continue
         def _sub(m: re.Match, kind: str = kind) -> str:
             findings.append(kind)
@@ -165,6 +171,13 @@ def gate_span(span) -> RedactionResult:
     full = redact(span.text)
     if full.excluded:
         result = full
+    elif len(span.text) <= 600 and span.text == span.text.strip():
+        # excerpt() returns the text unchanged here; reusing the result
+        # avoids running the full redaction regex suite twice.
+        result = RedactionResult(text=full.text,
+                                 sensitivity=full.sensitivity,
+                                 findings=full.findings,
+                                 excluded=False)
     else:
         excerpt = redact(span.excerpt())
         result = RedactionResult(text=excerpt.text,
