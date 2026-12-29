@@ -45,9 +45,11 @@ example. Applying is the approval step: without `--apply`, setup is a dry run.
 A second apply reports `none` and writes nothing. Unselected harness files are
 untouched.
 
-Pi and OpenCode default to public GitHub package sources and need no npm
-release. If a consumer needs the npm-compatible package before npm publishing
-is available, download the release tarball instead:
+Pi and OpenCode default to public GitHub package sources. The harness package
+is also published on npm as
+[`@duketopceo/keep-receipts@0.1.0`](https://www.npmjs.com/package/@duketopceo/keep-receipts).
+The npm package contains the Pi and OpenCode adapters, not the `keep-receipts`
+CLI. The same tarball is attached to the GitHub release:
 
 ```bash
 curl -fsSLO https://github.com/duketopceo/keep-receipts/releases/download/v0.1.0/duketopceo-keep-receipts-0.1.0.tgz
@@ -56,13 +58,14 @@ printf '%s  %s\n' \
   duketopceo-keep-receipts-0.1.0.tgz | shasum -a 256 -c -
 ```
 
-The package is not published to the npm registry. Override the source with
-`--package`:
+Override the source with `--package`:
 
 ```bash
-keep-receipts setup --harness pi --apply --package /path/to/keep-receipts
+keep-receipts setup --harness pi --apply \
+  --package 'npm:@duketopceo/keep-receipts@0.1.0'
 keep-receipts setup --harness opencode --apply \
-  --package github:duketopceo/keep-receipts#v0.1.0
+  --package 'npm:@duketopceo/keep-receipts@0.1.0'
+keep-receipts setup --harness pi --apply --package /path/to/keep-receipts
 ```
 
 OpenCode V1 is detected from `opencode --version`. It receives the static MCP

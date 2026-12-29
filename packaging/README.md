@@ -45,8 +45,10 @@ SHA256SUMS
 ```
 
 Release `v0.1.0` also attaches `duketopceo-keep-receipts-0.1.0.tgz`, an
-npm-compatible package tarball for use while the npm registry package is
-unpublished. It is not a Python or mise archive.
+npm-compatible package tarball. The same package is published on npm as
+`@duketopceo/keep-receipts@0.1.0`:
+https://www.npmjs.com/package/@duketopceo/keep-receipts. The npm package
+contains the Pi and OpenCode harness adapters, not the Python or mise CLI.
 
 Archive root: `keep-receipts` wrapper (`keep-receipts.cmd` on Windows),
 optional `keep-receipts-core` Blood binary, and `python/` containing

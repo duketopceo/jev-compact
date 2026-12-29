@@ -140,8 +140,10 @@ owned components.
 | Devin | Static MCP | None | None | MCP |
 | Antigravity | Static MCP | None | None | MCP |
 
-Package setup defaults to public GitHub sources and needs no npm release.
-Override the Pi or OpenCode source with `--package`. OpenCode V1 is detected
+Package setup defaults to public GitHub sources. The harness package is also
+published on npm as `@duketopceo/keep-receipts@0.1.0`; it contains the Pi and
+OpenCode adapters, not the CLI. Override the Pi or OpenCode source with
+`--package`. OpenCode V1 is detected
 from `opencode --version` and is not given the V2-only package. All harness
 hooks are fail-open. See
 [`docs/keep-receipts/install.md`](docs/keep-receipts/install.md) for paths,
