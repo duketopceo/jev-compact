@@ -9,6 +9,7 @@ Swap this module for the official SDK when packaging for distribution;
 store.py (the service layer) is transport-independent.
 """
 import json
+import sqlite3
 import sys
 
 from .store import StoreError, TombstoneStore
@@ -72,7 +73,10 @@ class RestoreServer:
         return READ_TOOLS + (WRITE_TOOLS if self.store.allow_write else [])
 
     def call_tool(self, name, args):
-        args = args or {}
+        if args is None:
+            args = {}
+        if not isinstance(args, dict):
+            raise StoreError("tool arguments must be an object")
         s = self.store
         if name == "tombstone_search":
             return s.search(args.get("query", ""), args.get("limit", 10),
@@ -134,7 +138,7 @@ class RestoreServer:
                     result = {"content": [{"type": "text",
                                             "text": json.dumps(structured)}],
                               "structuredContent": structured, "isError": False}
-                except (StoreError, TypeError, ValueError) as e:
+                except (StoreError, TypeError, ValueError, sqlite3.Error) as e:
                     result = {"content": [{"type": "text", "text": str(e)}],
                               "isError": True}
             elif method and method.startswith("notifications/"):

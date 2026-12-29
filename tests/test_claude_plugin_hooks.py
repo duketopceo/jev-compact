@@ -106,6 +106,14 @@ def test_precompact_to_sessionstart_to_mcp_restore_loop(tmp_path: Path):
     first_tid = idx["tombstones"][0]["id"]
     assert first_tid.startswith("tsb_")
 
+    store = TombstoneStore(state_dir / "tombstones.db", project="default")
+    try:
+        listed = store.list()
+        assert listed["total"] >= 1
+        assert {row["harness"] for row in listed["results"]} == {"claude_code"}
+    finally:
+        store.close()
+
     # 2. SessionStart(compact) reinjects capped receipt preview referencing real receipt IDs
     ss = _run_hook(
         "sessionstart.py",
@@ -204,3 +212,30 @@ def test_precompact_fail_open_on_chaos_inputs(tmp_path: Path):
     assert r2.returncode == 0
     assert r2.stdout == ""
     assert (state_dir / "sessions" / "sess-badbin" / "capture.json").is_file()
+
+
+def test_warm_hook_recovers_from_corrupt_state_file(tmp_path: Path):
+    transcript = tmp_path / "warm.jsonl"
+    _sample_claude_transcript(transcript)
+    state_dir = tmp_path / "plugin-data"
+    sdir = state_dir / "sessions" / "sess-corrupt"
+    sdir.mkdir(parents=True)
+    (sdir / "warm-state.json").write_text(
+        json.dumps({"warmed_at_epoch": "not-a-number",
+                    "transcript_bytes": {"bad": 1}}),
+        encoding="utf-8",
+    )
+    env_extra = {
+        "CLAUDE_PLUGIN_DATA": str(state_dir),
+        "KEEP_RECEIPTS_LIVE_SCORING": "false",
+    }
+    r = _run_hook(
+        "warm.py",
+        {"session_id": "sess-corrupt", "transcript_path": str(transcript)},
+        env_extra,
+        tmp_path,
+    )
+    assert r.returncode == 0
+    assert r.stdout == ""
+    state = json.loads((sdir / "warm-state.json").read_text(encoding="utf-8"))
+    assert state["transcript_bytes"] == transcript.stat().st_size

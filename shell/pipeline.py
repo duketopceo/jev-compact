@@ -603,13 +603,15 @@ def run_pipeline_spans(spans, highlight_text=HIGHLIGHT,
     flagged = sum(1 for g in gated if g.sensitivity != "none")
 
     t0 = time.perf_counter()
-    heuristic_scores = HeuristicScorer().score(
-        to_score, highlight_text).scores
     # Redaction-flagged spans are scored locally, never sent to a model.
     local_ids = {s.id for s, g in zip(to_score, gated)
                  if g.sensitivity != "none"}
     remote_spans = [s for s in to_score if s.id not in local_ids]
     local_spans = [s for s in to_score if s.id in local_ids]
+    # Only score redacted spans here; remote_spans make the same heuristic
+    # pass inside prescore, so scoring all of to_score duplicated the work.
+    heuristic_scores = (HeuristicScorer().score(
+        local_spans, highlight_text).scores if local_spans else {})
     score_stats = prescore(remote_spans, highlight_text, scorer, cache)
     for s in local_spans:
         s.relevance, s.load_bearing = heuristic_scores[s.id]

@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from .server import RestoreServer
-from .store import TombstoneStore, default_store_path
+from .store import StoreError, TombstoneStore, default_store_path
 
 DEMO = [
     dict(kind="tool_output", session_id="demo-session", sensitivity="internal",
@@ -35,8 +35,13 @@ def main(argv=None):
             sp.add_argument("--allow-write", action="store_true",
                             help="expose tombstone_store/tombstone_forget (off by default)")
     args = p.parse_args(argv)
-    store = TombstoneStore(args.store, project=args.project,
-                           allow_write=getattr(args, "allow_write", False) or args.cmd == "demo")
+    try:
+        store = TombstoneStore(
+            args.store, project=args.project,
+            allow_write=getattr(args, "allow_write", False) or args.cmd == "demo")
+    except (StoreError, OSError) as exc:
+        print(f"mcp_restore: {exc}", file=sys.stderr)
+        return 2
     try:
         if args.cmd == "init":
             print(json.dumps({"initialized": True, "project": args.project}))

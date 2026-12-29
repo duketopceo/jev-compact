@@ -35,6 +35,19 @@ _ERROR = re.compile(
 _RESOLVED = re.compile(
     r"(?i)\b(fixed|resolved|all green|tests? pass|passing now|root cause)\b"
 )
+# Necessary substring triggers: a regex cannot match without one of these.
+# Checking C-speed substring containment first avoids scanning every span's
+# full text with three case-insensitive regexes.
+_CONSTRAINT_TRIGGERS = (
+    "never", "always", "must", "do not", "don't", "constraint", "decided",
+    "require", "only use", "no longer", "ruled out", "exactly", "remember",
+)
+_ERROR_TRIGGERS = (
+    "error", "exception", "traceback", "failed", "failure", "panic", "fatal",
+)
+_RESOLVED_TRIGGERS = (
+    "fixed", "resolved", "all green", "pass", "root cause",
+)
 
 
 @dataclass
@@ -119,8 +132,11 @@ def prefilter(spans: list[Span], tail_keep: int = TAIL_KEEP) -> PrefilterResult:
 
     # Unresolved errors: an error span with no resolution marker after it.
     last_resolved_idx = -1
+    lowered: list[str] = [span.text.lower() for span in spans]
     for i, span in enumerate(spans):
-        if _RESOLVED.search(span.text):
+        low = lowered[i]
+        if (any(t in low for t in _RESOLVED_TRIGGERS)
+                and _RESOLVED.search(span.text)):
             last_resolved_idx = i
 
     borderline: list[Span] = []
@@ -135,12 +151,15 @@ def prefilter(spans: list[Span], tail_keep: int = TAIL_KEEP) -> PrefilterResult:
             bands[span.id] = "keep"
             reasons[span.id] = "tail"
             span.relevance, span.load_bearing = 1.0, 0.5
-        elif span.kind == "user_turn" and _CONSTRAINT.search(span.text):
+        elif (span.kind == "user_turn"
+              and any(t in lowered[i] for t in _CONSTRAINT_TRIGGERS)
+              and _CONSTRAINT.search(span.text)):
             bands[span.id] = "keep"
             reasons[span.id] = "user constraint (pin, demotable by pin budget)"
             span.relevance, span.load_bearing = 0.9, 0.95
             span.meta["pin_source"] = "prefilter_constraint"
-        elif _ERROR.search(span.text) and i > last_resolved_idx:
+        elif (any(t in lowered[i] for t in _ERROR_TRIGGERS)
+              and _ERROR.search(span.text) and i > last_resolved_idx):
             bands[span.id] = "keep"
             reasons[span.id] = "unresolved error"
             span.relevance, span.load_bearing = 0.9, 0.85

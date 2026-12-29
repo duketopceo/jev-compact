@@ -35,6 +35,21 @@ def _min_delta_bytes():
         return 4096
 
 
+def _hook_timeout():
+    try:
+        val = float(os.environ.get("KEEP_RECEIPTS_HOOK_TIMEOUT", "12"))
+        return max(1.0, min(25.0, val))
+    except ValueError:
+        return 12.0
+
+
+def _state_number(value, cast):
+    try:
+        return cast(value or 0)
+    except (TypeError, ValueError):
+        return cast(0)
+
+
 def main():
     if not _enabled():
         return
@@ -49,8 +64,8 @@ def main():
 
     now = time.time()
     size = os.path.getsize(str(transcript_path))
-    last_ts = float(prev.get("warmed_at_epoch") or 0.0)
-    last_size = int(prev.get("transcript_bytes") or 0)
+    last_ts = _state_number(prev.get("warmed_at_epoch"), float)
+    last_size = _state_number(prev.get("transcript_bytes"), int)
     if (now - last_ts) < _cooldown_seconds() or (size - last_size) < _min_delta_bytes():
         return
 
@@ -63,7 +78,8 @@ def main():
         _common.store_path(),
         "--json",
     ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=12.0)
+    proc = subprocess.run(
+        cmd, capture_output=True, text=True, timeout=_hook_timeout())
     if proc.returncode == 0:
         _common.write_json(
             state_file,
