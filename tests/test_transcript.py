@@ -324,3 +324,17 @@ def test_grok_update_stream_parsed(tmp_path):
     assert "lidar.py" in events[2]["text"]
     assert events[3]["text"] == "def scan(): ..."
     assert events[4]["text"] == "Parser fixed."
+
+
+def test_escaped_lone_surrogates_are_replaced(tmp_path):
+    p = tmp_path / "surrogate.jsonl"
+    p.write_text(
+        '{"role":"user","content":"hello \\ud800 world"}\n'
+        '{"role":"assistant","content":"reply"}\n',
+        encoding="utf-8",
+    )
+    events = transcript.load(p)
+    assert len(events) == 2
+    assert events[0]["text"] == "hello \ufffd world"
+    assert events[1]["text"] == "reply"
+    assert "\ud800" not in events[0]["text"]

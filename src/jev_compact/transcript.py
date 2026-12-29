@@ -18,12 +18,14 @@ Kinds: user_turn, assistant_text, tool_call, tool_result, system, other.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
 from typing import Any, Iterable
 
 MAX_EVENT_CHARS = 200_000  # bound any single event; spans stay scorable
+_SURROGATES = re.compile(r"[\ud800-\udfff]")
 
 
 def _read_zstd(path: Path) -> str:
@@ -535,6 +537,9 @@ def _result_text(block: dict[str, Any]) -> str:
 
 
 def _ev(kind: str, text: str, ts: Any, **meta: Any) -> dict[str, Any]:
+    if _SURROGATES.search(text):
+        # JSON can carry lone surrogate escapes; SQLite and UTF-8 output cannot.
+        text = _SURROGATES.sub("\ufffd", text)
     text = text[:MAX_EVENT_CHARS]
     ev: dict[str, Any] = {"kind": kind, "text": text}
     if ts:

@@ -37,7 +37,7 @@ def _load_session_tombstones(
 ):
     if not os.path.isfile(db_path):
         return []
-    ids = [str(rid) for rid in (receipt_ids or []) if rid]
+    ids = [str(rid) for rid in (receipt_ids or []) if rid][: int(limit)]
     conn = sqlite3.connect(db_path, timeout=2.0)
     try:
         conn.row_factory = sqlite3.Row

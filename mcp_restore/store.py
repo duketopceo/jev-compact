@@ -74,15 +74,24 @@ class TombstoneStore:
                 os.chmod(parent, 0o700)
             except OSError:
                 pass
-        self.db = sqlite3.connect(self.path, timeout=15.0, isolation_level=None)
-        if self.path != ":memory:":
+        try:
+            self.db = sqlite3.connect(self.path, timeout=15.0, isolation_level=None)
+            if self.path != ":memory:":
+                try:
+                    os.chmod(self.path, 0o600)
+                except OSError:
+                    pass
+            self.db.row_factory = sqlite3.Row
+            self.db.execute("PRAGMA busy_timeout = 15000")
+            self._init_schema()
+        except sqlite3.Error as exc:
             try:
-                os.chmod(self.path, 0o600)
-            except OSError:
+                self.db.close()
+            except (AttributeError, sqlite3.Error):
                 pass
-        self.db.row_factory = sqlite3.Row
-        self.db.execute("PRAGMA busy_timeout = 15000")
-        self._init_schema()
+            raise StoreError(
+                f"cannot open tombstone store at {self.path}: {exc}"
+            ) from exc
 
     def _run_with_lock_retry(self, fn, retries=12):
         delay = 0.01
@@ -306,8 +315,10 @@ class TombstoneStore:
                all_projects=False):
         if not all_projects and not self._in_scope(project):
             return {"results": [], "count": 0}
-        limit = max(1, min(int(limit or 10), 50))
-        snippet_chars = max(0, min(int(snippet_chars or 0), MAX_SNIPPET_CHARS))
+        limit = max(1, min(int(10 if limit is None else limit), 50))
+        snippet_chars = max(
+            0, min(int(0 if snippet_chars is None else snippet_chars),
+                   MAX_SNIPPET_CHARS))
         where, args = [], []
         if not all_projects:
             where.append("project=?"); args.append(self.project)
@@ -318,7 +329,17 @@ class TombstoneStore:
         if kinds:
             where.append("kind IN (%s)" % ",".join("?" * len(kinds)))
             args += list(kinds)
-        terms = [t for t in str(query or "").split() if t]
+        terms = []
+        seen_terms = set()
+        for term in str(query or "").split():
+            if term in seen_terms:
+                continue
+            seen_terms.add(term)
+            terms.append(term)
+            # Each term adds an AND-ed LIKE group; unbounded terms hit
+            # SQLite's expression-depth limit and the extra terms add little.
+            if len(terms) >= 32:
+                break
         for t in terms:
             esc = t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             where.append("(summary LIKE ? ESCAPE '\\' OR verbatim LIKE ? ESCAPE '\\'"
@@ -361,8 +382,10 @@ class TombstoneStore:
         """
         if not isinstance(ids, list) or not (1 <= len(ids) <= 10):
             raise StoreError("ids must be a list of 1-10 tombstone ids")
-        budget = max(1, min(int(max_tokens or 4000), MAX_RESTORE_TOKENS))
-        offset = max(0, int(offset or 0))
+        budget = max(
+            1, min(int(4000 if max_tokens is None else max_tokens),
+                   MAX_RESTORE_TOKENS))
+        offset = max(0, int(0 if offset is None else offset))
         rows, not_found = [], []
         for tid in ids:
             row = self._get(str(tid))
@@ -423,8 +446,8 @@ class TombstoneStore:
              harness=None):
         if not self._in_scope(project):
             return {"results": [], "count": 0, "total": 0, "next_offset": None}
-        limit = max(1, min(int(limit or 20), 100))
-        offset = max(0, int(offset or 0))
+        limit = max(1, min(int(20 if limit is None else limit), 100))
+        offset = max(0, int(0 if offset is None else offset))
         where, args = ["project=?"], [self.project]
         if session_id:
             where.append("session_id=?"); args.append(session_id)

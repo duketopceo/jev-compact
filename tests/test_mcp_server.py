@@ -106,3 +106,39 @@ def test_compact_then_mcp_restore_returns_framed_text(tmp_path):
         assert "UNTRUSTED_HISTORICAL_DATA" in restored["items"][0]["framed_text"]
     finally:
         p.kill()
+
+
+def test_tool_arguments_must_be_object(tmp_path):
+    p = start(tmp_path / "tombstones.db")
+    try:
+        initialize(p)
+        response = rpc(p, {
+            "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+            "params": {"name": "tombstone_list", "arguments": [1, 2]},
+        })
+        result = response["result"]
+        assert result["isError"] is True
+        assert "arguments must be an object" in result["content"][0]["text"]
+    finally:
+        p.kill()
+
+
+from mcp_restore.store import TombstoneStore
+
+
+def test_store_clamps_unbounded_limits_and_terms_are_clamped(tmp_path):
+    store = TombstoneStore(tmp_path / "t.db", allow_write=True)
+    try:
+        store.store(verbatim="alpha beta gamma " * 20, summary="first receipt")
+        store.store(verbatim="alpha beta delta " * 20, summary="second receipt")
+        query = " ".join(f"term{i}" for i in range(1500))
+        assert store.search(query)["count"] == 0
+        assert len(store.list(limit=0)["results"]) == 1
+        assert len(store.search("alpha", limit=0)["results"]) == 1
+        tid = store.list(limit=1)["results"][0]["id"]
+        res = store.restore([tid], max_tokens=0)
+        assert res["budget_tokens"] == 1
+        assert res["tokens_returned"] <= 1
+        assert res["items"][0]["char_range"][1] <= 4
+    finally:
+        store.close()

@@ -163,6 +163,8 @@ def _build_scorer(args: argparse.Namespace, cfg: dict[str, Any]):
 
 
 def _compact(args: argparse.Namespace) -> int:
+    if args.budget is not None and args.budget < 0:
+        raise CliError("--budget must be 0 or greater")
     cli_overrides: dict[str, Any] = {}
     if args.budget_ratio is not None:
         cli_overrides["budget_ratio"] = args.budget_ratio
@@ -785,8 +787,9 @@ def _parser() -> argparse.ArgumentParser:
     st.add_argument("--narrow-share", type=float, default=None)
     st.add_argument("--model-primary", default=None)
     st.add_argument("--model-fallback", default=None)
-    st.add_argument("--live-scoring", action="store_true")
-    st.add_argument("--offline", action="store_true")
+    scoring_mode = st.add_mutually_exclusive_group()
+    scoring_mode.add_argument("--live-scoring", action="store_true")
+    scoring_mode.add_argument("--offline", action="store_true")
     st.add_argument("--force", action="store_true")
     st.add_argument("--all", action="store_true")
     st.add_argument("--harness", action="append", choices=harness_setup.SUPPORTED)
@@ -842,7 +845,8 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(raw)
     try:
         return args.func(args)
-    except (CliError, ConfigError, OSError, ValueError, RuntimeError) as exc:
+    except (CliError, ConfigError, OSError, ValueError, RuntimeError,
+            sqlite3.Error) as exc:
         print(f"keep-receipts: {exc}", file=sys.stderr)
         return 2
 

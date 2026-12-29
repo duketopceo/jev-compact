@@ -138,3 +138,39 @@ def test_malformed_config_fails_clearly(tmp_path, transcript, store):
 def test_unknown_subcommand_is_rejected(tmp_path):
     r = run_cli("highlight", cwd=tmp_path)
     assert r.returncode == 2
+
+
+def test_negative_budget_rejected(tmp_path, transcript, store):
+    r = run_cli("compact", "--transcript", str(transcript),
+                "--store", str(store), "--scorer", "heuristic",
+                "--budget", "-5", cwd=tmp_path)
+    assert r.returncode == 2
+    assert "--budget must be 0 or greater" in r.stderr
+    assert "Traceback" not in r.stderr
+
+
+def test_conflicting_scoring_flags_rejected(tmp_path):
+    r = run_cli("setup", "--live-scoring", "--offline", cwd=tmp_path)
+    assert r.returncode == 2
+    assert "not allowed with argument" in r.stderr
+
+
+def test_corrupt_store_reports_clean_error(tmp_path):
+    bad = tmp_path / "bad.db"
+    bad.write_bytes(b"not a sqlite database " * 50)
+    for args in (
+        ("list", "--store", str(bad)),
+        ("search", "needle", "--store", str(bad)),
+        ("restore", "tsb_missing", "--store", str(bad)),
+        ("status", "--store", str(bad)),
+        ("init",),
+    ):
+        if args[0] == "init":
+            r = subprocess.run(
+                [sys.executable, "-m", "mcp_restore", "init", "--store", str(bad)],
+                capture_output=True, text=True, cwd=str(tmp_path), env=ENV)
+        else:
+            r = run_cli(*args, cwd=tmp_path)
+        assert r.returncode == 2, (args, r.stdout, r.stderr)
+        assert "Traceback" not in r.stderr
+        assert "cannot open tombstone store" in r.stderr
