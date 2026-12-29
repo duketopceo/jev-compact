@@ -198,3 +198,129 @@ def test_zstd_codex_rollout_parsed(tmp_path):
     ev = transcript.load(compressed)
     assert [e["kind"] for e in ev] == ["user_turn", "assistant_text"]
     assert ev[0]["text"] == "fix the lidar"
+
+
+def test_gemini_legacy_session_object_parsed(tmp_path):
+    session = {
+        "sessionId": "g-session",
+        "projectHash": "hash",
+        "kind": "chat",
+        "messages": [
+            {"id": "u1", "type": "user", "timestamp": "1",
+             "content": [{"text": "fix the lidar parser"}]},
+            {"id": "g1", "type": "gemini", "timestamp": "2",
+             "content": "checking the parser", "toolCalls": [{
+                 "id": "call-1", "name": "read_file",
+                 "args": {"path": "src/lidar.py"},
+                 "result": [{"functionResponse": {"name": "read_file",
+                     "response": {"output": "ignored raw output"}}}],
+                 "resultDisplay": "def scan(): ...",
+             }]},
+            {"id": "i1", "type": "info", "content": "compressed history"},
+            {"id": "g2", "type": "gemini", "timestamp": "3",
+             "content": "parser fixed"},
+        ],
+    }
+    p = tmp_path / "session-legacy.json"
+    p.write_text(json.dumps(session, indent=2), encoding="utf-8")
+    events, stats = transcript.load_with_stats(p)
+    assert stats["skipped_lines"] == 0
+    assert [e["kind"] for e in events] == [
+        "user_turn", "assistant_text", "tool_call", "tool_result",
+        "assistant_text",
+    ]
+    assert events[0]["text"] == "fix the lidar parser"
+    assert events[1]["text"] == "checking the parser"
+    assert "read_file" in events[2]["text"]
+    assert events[3]["text"] == "def scan(): ..."
+    assert events[4]["text"] == "parser fixed"
+
+
+def test_gemini_jsonl_replays_rewind_and_patch(tmp_path):
+    records = [
+        {"sessionId": "g-session", "projectHash": "hash", "kind": "chat"},
+        {"id": "u1", "type": "user", "timestamp": "1",
+         "content": [{"text": "first question"}]},
+        {"id": "g1", "type": "gemini", "timestamp": "2",
+         "content": "first answer"},
+        {"id": "u2", "type": "user", "timestamp": "3",
+         "content": [{"text": "stale followup"}]},
+        {"$rewindTo": "u2"},
+        {"id": "u2", "type": "user", "timestamp": "4",
+         "content": [{"text": "rewritten followup"}]},
+        {"id": "g2", "type": "gemini", "timestamp": "5",
+         "content": "draft answer", "toolCalls": [{
+             "id": "call-2", "name": "grep_search",
+             "args": {"pattern": "scan"},
+             "result": [{"functionResponse": {"name": "grep_search",
+                 "response": {"error": "permission denied"}}}],
+         }]},
+        {"$patch": {"id": "g2", "content": "patched answer"}},
+        {"type": "info", "content": "context compressed"},
+    ]
+    p = tmp_path / "session-current.jsonl"
+    p.write_text("\n".join(json.dumps(r) for r in records) + "\n",
+                 encoding="utf-8")
+    events, stats = transcript.load_with_stats(p)
+    assert stats["skipped_lines"] == 0
+    assert [(e["kind"], e["text"]) for e in events[:4]] == [
+        ("user_turn", "first question"),
+        ("assistant_text", "first answer"),
+        ("user_turn", "rewritten followup"),
+        ("assistant_text", "patched answer"),
+    ]
+    assert [e["kind"] for e in events[4:]] == ["tool_call", "tool_result"]
+    assert "grep_search" in events[4]["text"]
+    assert events[5]["text"] == "permission denied"
+
+
+def test_grok_update_stream_parsed(tmp_path):
+    updates = [
+        {"method": "session/update", "params": {"update": {
+            "sessionUpdate": "user_message_chunk",
+            "content": {"type": "text", "text": "Fix the "}}}},
+        {"method": "session/update", "params": {"update": {
+            "sessionUpdate": "user_message_chunk",
+            "content": {"type": "text", "text": "lidar parser"}}}},
+        {"method": "session/update", "params": {"update": {
+            "sessionUpdate": "agent_thought_chunk",
+            "content": {"type": "text", "text": "hidden reasoning"}}}},
+        {"method": "session/update", "params": {"update": {
+            "sessionUpdate": "agent_message_chunk",
+            "content": {"type": "text", "text": "Checking the parser."}}}},
+        {"method": "session/update", "params": {"update": {
+            "sessionUpdate": "tool_call", "toolCallId": "call-1",
+            "title": "Read file:", "kind": "read",
+            "status": "pending", "rawInput": {"path": "src/lidar.py"}}}},
+        {"method": "session/update", "params": {"update": {
+            "sessionUpdate": "tool_call_update", "toolCallId": "call-1",
+            "status": "in_progress", "content": []}}},
+        {"method": "session/update", "params": {"update": {
+            "sessionUpdate": "tool_call_update", "toolCallId": "call-1",
+            "status": "completed",
+            "content": [{"type": "content", "content": {
+                "type": "text", "text": "def scan(): ..."}}]}}},
+        {"method": "session/update", "params": {"update": {
+            "sessionUpdate": "tool_call_update", "toolCallId": "call-1",
+            "status": "completed", "rawOutput": {"ignored": True}}}},
+        {"method": "session/update", "params": {"update": {
+            "sessionUpdate": "agent_message_chunk",
+            "content": {"type": "text", "text": "Parser fixed."}}}},
+        {"method": "_x.ai/session/update", "params": {"update": {
+            "sessionUpdate": "session_recap", "summary": "Lidar work"}}},
+    ]
+    p = tmp_path / "updates.jsonl"
+    p.write_text("\n".join(json.dumps(u) for u in updates) + "\n",
+                 encoding="utf-8")
+    events, stats = transcript.load_with_stats(p)
+    assert stats["skipped_lines"] == 0
+    assert [e["kind"] for e in events] == [
+        "user_turn", "assistant_text", "tool_call", "tool_result",
+        "assistant_text", "system",
+    ]
+    assert events[0]["text"] == "Fix the lidar parser"
+    assert events[1]["text"] == "Checking the parser."
+    assert "Read file" in events[2]["text"]
+    assert "lidar.py" in events[2]["text"]
+    assert events[3]["text"] == "def scan(): ..."
+    assert events[4]["text"] == "Parser fixed."
