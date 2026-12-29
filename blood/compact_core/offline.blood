@@ -317,36 +317,31 @@ fn count_byte(s: str, want: u8) -> u64 {
 
 fn markers_from_tokens(tokens: Vec<str>, text: str) -> Markers {
     let low = std.text.lower(scan_window(text))
-    let constraint = contains_str(tokens.clone(), "never".clone())
-        || contains_str(tokens.clone(), "always".clone())
-        || contains_str(tokens.clone(), "must".clone())
-        || contains_str(tokens.clone(), "constraint".clone())
-        || contains_str(tokens.clone(), "decided".clone())
-        || contains_str(tokens.clone(), "require".clone())
-        || contains_str(tokens.clone(), "requires".clone())
-        || contains_str(tokens.clone(), "required".clone())
-        || contains_str(tokens.clone(), "exactly".clone())
-        || contains_str(tokens.clone(), "pinned".clone())
-        || std.text.contains(low.clone(), "do not")
+    let has_constraint = std.text.contains(low.clone(), "do not")
         || std.text.contains(low.clone(), "don't")
         || std.text.contains(low.clone(), "only use")
         || std.text.contains(low.clone(), "no longer")
         || std.text.contains(low.clone(), "ruled out")
-    let error = contains_str(tokens.clone(), "error".clone())
-        || contains_str(tokens.clone(), "exception".clone())
-        || contains_str(tokens.clone(), "traceback".clone())
-        || contains_str(tokens.clone(), "failed".clone())
-        || contains_str(tokens.clone(), "failure".clone())
-        || contains_str(tokens.clone(), "panic".clone())
-        || contains_str(tokens.clone(), "fatal".clone())
-        || std.text.contains(low, "exit code")
+    let has_error = std.text.contains(low, "exit code")
+    let constraint: bool = has_constraint
+    let error: bool = has_error
     let ident: bool = false
-    for t in tokens.clone() {
-        if std.text.contains(t.clone(), "/")
+    for t in tokens {
+        if t == "never" || t == "always" || t == "must"
+            || t == "constraint" || t == "decided" || t == "require"
+            || t == "requires" || t == "required" || t == "exactly"
+            || t == "pinned" {
+            constraint = true
+        }
+        if t == "error" || t == "exception" || t == "traceback"
+            || t == "failed" || t == "failure" || t == "panic"
+            || t == "fatal" {
+            error = true
+        }
+        if !ident && (std.text.contains(t.clone(), "/")
             || (std.text.contains(t.clone(), ".") && has_digit(t.clone()))
-            || (count_byte(t.clone(), 45u8) >= 4 && t.len >= 32) {
+            || (count_byte(t.clone(), 45u8) >= 4 && t.len >= 32)) {
             ident = true
-            break
         }
     }
     Markers { constraint: constraint, error: error, ident: ident }
@@ -387,9 +382,11 @@ fn narrow(mut spans: Vec<support.Span>, borderline: Vec<u64>,
         docs.push(tokenize_bm25(spans[idx].text.clone())?)
     }
     let query = tokenize_bm25(highlight_text)?
+    let query_seen: std.Map<str, bool> = std.Map.new<str, bool>()
     let query_uniq: Vec<str> = []
     for t in query.clone() {
-        if !contains_str(query_uniq.clone(), t.clone()) {
+        if !query_seen.contains(t.clone()) {
+            query_seen.insert(t.clone(), true)
             query_uniq.push(t.clone())
         }
     }
@@ -403,18 +400,16 @@ fn narrow(mut spans: Vec<support.Span>, borderline: Vec<u64>,
 
     let df: std.Map<str, u64> = std.Map.new<str, u64>()
     for doc in docs.clone() {
-        let uniq: Vec<str> = []
+        let seen: std.Map<str, bool> = std.Map.new<str, bool>()
         for t in doc {
-            if !contains_str(uniq.clone(), t.clone()) {
-                uniq.push(t.clone())
+            if !seen.contains(t.clone()) {
+                seen.insert(t.clone(), true)
+                let c = match df.lookup_str(t.clone()) {
+                    .Some(v) => v,
+                    .None => 0u64,
+                }
+                df.insert(t.clone(), c + 1u64)
             }
-        }
-        for t in uniq {
-            let c = match df.lookup_str(t) {
-                .Some(v) => v,
-                .None => 0u64,
-            }
-            df.insert(t.clone(), c + 1u64)
         }
     }
 
@@ -426,10 +421,21 @@ fn narrow(mut spans: Vec<support.Span>, borderline: Vec<u64>,
         for i in 0..m {
             let doc = docs[i].clone()
             if doc.len() > 0 {
+                let counts: std.Map<str, u64> = std.Map.new<str, u64>()
+                for t in doc.clone() {
+                    let c = match counts.lookup_str(t.clone()) {
+                        .Some(v) => v,
+                        .None => 0u64,
+                    }
+                    counts.insert(t.clone(), c + 1u64)
+                }
                 let dl = char_f64(doc.len())
                 let total: f64 = 0.0
                 for term in query_uniq.clone() {
-                    let f = count_token(doc.clone(), term.clone())
+                    let f = match counts.lookup_str(term.clone()) {
+                        .Some(v) => v,
+                        .None => 0u64,
+                    }
                     if f == 0 { continue }
                     let c = match df.lookup_str(term.clone()) {
                         .Some(v) => v,
@@ -458,19 +464,21 @@ fn narrow(mut spans: Vec<support.Span>, borderline: Vec<u64>,
     let median = ordered[ordered.len() / 2]
 
     let markers: Vec<Markers> = []
-    let exempt_local: Vec<u64> = []
+    let exempt_local: std.Map<u64, bool> = std.Map.new<u64, bool>()
     for i in 0..m {
         let mk = markers_from_tokens(docs[i].clone(), spans[borderline[i]].text.clone())
         if mk.constraint || mk.error {
-            exempt_local.push(i)
+            exempt_local.insert(i, true)
         }
         markers.push(mk)
     }
 
     let forced: Vec<u64> = []
+    let forced_set: std.Map<u64, bool> = std.Map.new<u64, bool>()
     for i in 0..m {
         if exempt_local.contains(i) && norm[i] < median {
             forced.push(i)
+            forced_set.insert(i, true)
         }
     }
     forced.sort_by { a, b =>
@@ -486,7 +494,7 @@ fn narrow(mut spans: Vec<support.Span>, borderline: Vec<u64>,
     }
     let rest: Vec<u64> = []
     for i in 0..m {
-        if !forced.contains(i) {
+        if !forced_set.contains(i) {
             rest.push(i)
         }
     }
@@ -497,21 +505,24 @@ fn narrow(mut spans: Vec<support.Span>, borderline: Vec<u64>,
     let budget_raw = target.to_u64()
     let budget = if budget_raw < 1 { 1 } else { budget_raw }
     let chosen: Vec<u64> = []
+    let chosen_set: std.Map<u64, bool> = std.Map.new<u64, bool>()
     for i in forced.clone() {
         if chosen.len() >= budget { break }
         chosen.push(i)
+        chosen_set.insert(i, true)
     }
     for i in rest {
         if chosen.len() >= budget { break }
-        if !chosen.contains(i) {
+        if !chosen_set.contains(i) {
             chosen.push(i)
+            chosen_set.insert(i, true)
         }
     }
 
     let to_scorer: Vec<u64> = []
     let decided_count: u64 = 0
     for i in 0..m {
-        if chosen.contains(i) {
+        if chosen_set.contains(i) {
             to_scorer.push(borderline[i])
         } else {
             let span_idx = borderline[i]
@@ -881,6 +892,10 @@ pub fn run_offline(root: std.json.Value)
     let nar = narrow(mut spans, pre.borderline.clone(), highlight.clone(),
                      narrow_share)?
     let narrowing_stats = nar.stats.clone()
+    let to_scorer_ids: Vec<str> = []
+    for idx in nar.to_scorer.clone() {
+        to_scorer_ids.push(spans[idx].id.clone())
+    }
     let scored = score_heuristic(spans, nar.to_scorer.clone(), highlight.clone())?
     spans = scored
     let (pins_value, pinned) = enforce_pin_budget(spans, budget, tail_keep, pin_share)
@@ -892,9 +907,9 @@ pub fn run_offline(root: std.json.Value)
         pair.push(support.f64_value(sp.load))
         scores.push(sp.id.clone(), std.json.Value.List { items: pair.items })
     }
-    let core = compact_core.compact_scored(
+    compact_core.compact_scored(
         spans, budget, tail_keep, highlight,
         .Some(prefilter_stats), .Some(narrowing_stats),
-        .Some(pins_value), .Some(scores.finish()))
-    core
+        .Some(pins_value), .Some(scores.finish()),
+        .Some(to_scorer_ids))
 }

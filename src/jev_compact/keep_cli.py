@@ -247,6 +247,7 @@ def _compact(args: argparse.Namespace) -> int:
             "ratio": report["ratio"],
             "backend": report["backend"],
             "core_engine": report.get("core_engine", "python"),
+            "core_mode": report.get("core_mode"),
             "harness": args.harness,
             "store": str(args.store),
         }

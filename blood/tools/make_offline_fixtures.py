@@ -64,6 +64,7 @@ def expected_for(inp):
     out["scores"] = {
         s.id: [float(s.relevance), float(s.load_bearing)] for s in spans
     }
+    out["to_scorer_ids"] = [s.id for s in nar.to_scorer]
     return out
 
 

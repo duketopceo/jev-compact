@@ -39,5 +39,6 @@
   "demoted_ids": [],
   "by_source": {}
  },
- "scores": {}
+ "scores": {},
+ "to_scorer_ids": []
 }
