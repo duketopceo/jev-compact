@@ -88,6 +88,11 @@ npm ci                               # install Node test dependencies once
 node --test harness/tests/*.test.mjs # harness package tests
 ```
 
+In an interactive terminal, bare `keep-receipts` and `keep-receipts doctor` print
+a short animated receipt banner. Redirected output, `--json`, hooks, and MCP
+stay plain. Set `KEEP_RECEIPTS_NO_BANNER=1` to hide it or
+`KEEP_RECEIPTS_NO_ANIMATION=1` to print it once without the reveal.
+
 Default store: `~/.local/state/keep-receipts/tombstones.db` (override with
 `--store` or `KEEP_RECEIPTS_STATE_DIR`). MCP `serve` uses the same default. The store uses SQLite WAL mode with
 owner-only permissions (`0700` dir / `0600` file) for safe multi-terminal
